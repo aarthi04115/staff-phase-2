@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { api, asList } from "../services/api";
+import { api, asList, formatDate } from "../services/api";
 import { useToast } from "../context/ToastContext";
 import Modal from "../components/Modal";
 
@@ -17,22 +17,27 @@ export default function OpportunitiesView({ currentUser }) {
   const [gapTitleId, setGapTitleId] = useState("");
   const [gapResult, setGapResult] = useState(null);
 
-  // Create Opportunity Modal
-  const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
+  // Lookups
   const [departments, setDepartments] = useState([]);
   const [skills, setSkills] = useState([]);
   const [levels, setLevels] = useState([]);
+
+  // Create Opportunity Modal & dynamic repeatable requirements
+  const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [oppForm, setOppForm] = useState({
     title: "",
-    description: "",
+    type: "INTERNAL",
     departmentId: "",
-    status: "OPEN",
-    requirements: [],
+    jobTitleId: "",
+    openDate: "",
+    closeDate: "",
+    description: "",
+    requirements: [{ skillId: "", requiredLevelId: "", weight: 1 }],
   });
 
   useEffect(() => {
-    loadOpportunities();
     loadLookups();
+    loadOpportunities();
   }, []);
 
   const loadLookups = async () => {
@@ -57,14 +62,21 @@ export default function OpportunitiesView({ currentUser }) {
   const loadOpportunities = async () => {
     try {
       const res = await api("/api/opportunities");
-      setOpportunities(asList(res));
+      const list = asList(res);
+      setOpportunities(list);
+      if (list.length > 0) {
+        selectOpportunity(list[0].id);
+      } else {
+        setSelectedOppId(null);
+        setMatches([]);
+      }
     } catch (err) {
       console.error(err);
     }
   };
 
   const selectOpportunity = async (id) => {
-    setSelectedOppId(id);
+    setSelectedOppId(String(id));
     try {
       const res = await api(`/api/opportunities/${id}/matches`);
       setMatches(asList(res));
@@ -78,8 +90,12 @@ export default function OpportunitiesView({ currentUser }) {
     setIsMatching(true);
     try {
       const res = await api(`/api/opportunities/${selectedOppId}/match`, { method: "POST" });
-      setMatches(asList(res));
-      showToast("Matching algorithm executed successfully.");
+      const list = asList(res);
+      setMatches(list);
+      showToast(`${list.length} candidate matches calculated.`);
+      // Reload opportunities to reflect updated match count
+      const updatedOpps = await api("/api/opportunities");
+      setOpportunities(asList(updatedOpps));
     } catch (err) {
       showToast(err.message, "error");
     } finally {
@@ -87,16 +103,85 @@ export default function OpportunitiesView({ currentUser }) {
     }
   };
 
+  const handleChangeMatchStatus = async (matchId, statusValue) => {
+    try {
+      await api(`/api/opportunity-matches/${matchId}/status`, {
+        method: "PATCH",
+        body: { status: statusValue },
+      });
+      showToast(`Candidate marked ${statusValue.toLowerCase()}.`);
+      if (selectedOppId) selectOpportunity(selectedOppId);
+    } catch (err) {
+      showToast(err.message, "error");
+    }
+  };
+
+  const handleOpenCreateModal = () => {
+    setOppForm({
+      title: "",
+      type: "INTERNAL",
+      departmentId: "",
+      jobTitleId: "",
+      openDate: "",
+      closeDate: "",
+      description: "",
+      requirements: [{ skillId: "", requiredLevelId: "", weight: 1 }],
+    });
+    setIsCreateModalOpen(true);
+  };
+
+  const handleAddRequirementLine = () => {
+    setOppForm((prev) => ({
+      ...prev,
+      requirements: [...prev.requirements, { skillId: "", requiredLevelId: "", weight: 1 }],
+    }));
+  };
+
+  const handleRemoveRequirementLine = (index) => {
+    setOppForm((prev) => ({
+      ...prev,
+      requirements: prev.requirements.filter((_, idx) => idx !== index),
+    }));
+  };
+
+  const handleRequirementChange = (index, field, value) => {
+    setOppForm((prev) => {
+      const updated = [...prev.requirements];
+      updated[index] = { ...updated[index], [field]: value };
+      return { ...prev, requirements: updated };
+    });
+  };
+
   const handleCreateOpportunity = async () => {
+    const validRequirements = oppForm.requirements
+      .map((r) => ({
+        skillId: r.skillId ? Number(r.skillId) : null,
+        requiredLevelId: r.requiredLevelId ? Number(r.requiredLevelId) : null,
+        weight: Number(r.weight || 1),
+      }))
+      .filter((r) => r.skillId && r.requiredLevelId);
+
+    if (!oppForm.title.trim()) {
+      showToast("Opportunity title is required.", "error");
+      return;
+    }
+    if (validRequirements.length === 0) {
+      showToast("Add at least one complete skill requirement.", "error");
+      return;
+    }
+
     try {
       await api("/api/opportunities", {
         method: "POST",
         body: {
-          title: oppForm.title,
-          description: oppForm.description,
+          title: oppForm.title.trim(),
+          type: oppForm.type || "INTERNAL",
           departmentId: oppForm.departmentId ? Number(oppForm.departmentId) : null,
-          status: oppForm.status,
-          requirements: oppForm.requirements,
+          jobTitleId: oppForm.jobTitleId ? Number(oppForm.jobTitleId) : null,
+          openDate: oppForm.openDate || null,
+          closeDate: oppForm.closeDate || null,
+          description: oppForm.description.trim() || null,
+          requirements: validRequirements,
         },
       });
       showToast("Opportunity created.");
@@ -109,7 +194,7 @@ export default function OpportunitiesView({ currentUser }) {
 
   const handleRunIndividualGap = async () => {
     if (!gapEmpId || !gapTitleId) {
-      showToast("Please choose an employee and a target job title.", "info");
+      showToast("Choose both an employee and a target job title.", "info");
       return;
     }
     try {
@@ -117,32 +202,41 @@ export default function OpportunitiesView({ currentUser }) {
         method: "POST",
       });
       setGapResult(res);
-      showToast("Individual gap analysis computed.");
+      showToast("Skill-gap analysis completed.");
     } catch (err) {
       showToast(err.message, "error");
     }
   };
 
+  const selectedOpp = opportunities.find((o) => String(o.id) === String(selectedOppId));
+  const openCount = opportunities.filter((o) => o.status === "OPEN").length;
+  const numberFormat = new Intl.NumberFormat();
+
   return (
-    <div>
-      <div className="section-header" style={{ marginTop: 0 }}>
+    <div className="page-view" id="view-opportunities">
+      <div className="view-heading">
         <div>
-          <h2>Opportunities &amp; Mobility</h2>
+          <h1>Opportunities</h1>
           <p>Create internal roles, run deterministic skill matches, review gaps and update candidate status.</p>
         </div>
-        <button className="btn btn-primary" onClick={() => setIsCreateModalOpen(true)}>
-          ＋ Create opportunity
-        </button>
+        <div className="heading-actions">
+          <button className="btn btn-primary" type="button" onClick={handleOpenCreateModal}>
+            ＋ Create opportunity
+          </button>
+        </div>
       </div>
 
       <div className="grid-two">
-        <div className="data-card">
+        {/* Internal opportunities */}
+        <article className="data-card">
           <div className="data-card-head">
             <div>
               <h2>Internal opportunities</h2>
-              <p>Roles available for internal matching</p>
+              <p>Roles and skill requirements available for matching</p>
             </div>
-            <span className="panel-badge">{opportunities.length} ROLES</span>
+            <span className="panel-badge" id="opportunityCount">
+              {numberFormat.format(openCount)} OPEN
+            </span>
           </div>
           <div className="data-card-body flush">
             <div className="data-table-wrap">
@@ -151,57 +245,100 @@ export default function OpportunitiesView({ currentUser }) {
                   <tr>
                     <th>Opportunity</th>
                     <th>Department</th>
+                    <th>Requirements</th>
                     <th>Status</th>
+                    <th>Actions</th>
                   </tr>
                 </thead>
-                <tbody>
+                <tbody id="opportunityRows">
                   {opportunities.length === 0 ? (
                     <tr>
-                      <td colSpan="3" style={{ textAlign: "center", padding: "24px" }}>
-                        No opportunities defined yet.
+                      <td className="empty-cell" colSpan="5">
+                        No opportunities yet. Create an internal role and define its skill requirements.
                       </td>
                     </tr>
                   ) : (
-                    opportunities.map((opp) => (
-                      <tr
-                        key={opp.id}
-                        style={{
-                          background: selectedOppId === opp.id ? "var(--purple-light)" : "transparent",
-                          cursor: "pointer",
-                        }}
-                        onClick={() => selectOpportunity(opp.id)}
-                      >
-                        <td>
-                          <strong>{opp.title}</strong>
-                          <div className="secondary-text">{opp.description || "No description"}</div>
-                        </td>
-                        <td>{opp.departmentName || "—"}</td>
-                        <td>
-                          <span className={`status-pill status-${(opp.status || "open").toLowerCase()}`}>
-                            {opp.status || "OPEN"}
-                          </span>
-                        </td>
-                      </tr>
-                    ))
+                    opportunities.map((item) => {
+                      const isSelected = String(item.id) === String(selectedOppId);
+                      return (
+                        <tr key={item.id} data-selected={isSelected}>
+                          <td>
+                            <span className="cell-primary">{item.title}</span>
+                            <span className="secondary">{item.type || "Internal opportunity"}</span>
+                          </td>
+                          <td>
+                            <span className="cell-primary">{item.departmentName || "Any department"}</span>
+                            <span className="secondary">{item.jobTitle || ""}</span>
+                          </td>
+                          <td>
+                            {item.requirements && item.requirements.length > 0 ? (
+                              <div className="tag-list">
+                                {item.requirements.slice(0, 4).map((r, idx) => (
+                                  <span key={idx} className="tag tag-blue">
+                                    {r.skillName} · {r.requiredLevel}
+                                  </span>
+                                ))}
+                                {item.requirements.length > 4 && (
+                                  <span className="tag">+{item.requirements.length - 4}</span>
+                                )}
+                              </div>
+                            ) : (
+                              "No skill requirements"
+                            )}
+                          </td>
+                          <td>
+                            <span className={`status-pill status-${String(item.status || "open").toLowerCase()}`}>
+                              {item.status || "OPEN"}
+                            </span>
+                          </td>
+                          <td className="table-actions">
+                            <button
+                              className="btn btn-small btn-primary"
+                              type="button"
+                              onClick={() => selectOpportunity(item.id)}
+                            >
+                              View matches
+                            </button>
+                            <button
+                              className="btn btn-small"
+                              type="button"
+                              onClick={async () => {
+                                await selectOpportunity(item.id);
+                                handleRunMatch();
+                              }}
+                            >
+                              Run
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    })
                   )}
                 </tbody>
               </table>
             </div>
           </div>
-        </div>
+        </article>
 
-        <div className="data-card">
+        {/* Candidate matches */}
+        <article className="data-card">
           <div className="data-card-head">
             <div>
-              <h2>Candidate matches</h2>
-              <p>Inspect ranked talent fit for selected role</p>
+              <h2 id="matchPanelTitle">{selectedOpp ? selectedOpp.title : "Candidate matches"}</h2>
+              <p id="matchPanelHint">
+                {selectedOpp
+                  ? "Saved candidate scores based on weighted skill requirements"
+                  : "Choose an opportunity to inspect saved matches or recalculate fit."}
+              </p>
             </div>
             <button
-              className="btn btn-small btn-highlight"
+              className="btn btn-small"
+              id="runMatching"
+              type="button"
               disabled={!selectedOppId || isMatching}
               onClick={handleRunMatch}
             >
-              {isMatching ? "Calculating…" : "Run match"}
+              {isMatching ? "Running…" : "Run match"}
             </button>
           </div>
           <div className="data-card-body flush">
@@ -209,45 +346,53 @@ export default function OpportunitiesView({ currentUser }) {
               <table className="data-table">
                 <thead>
                   <tr>
-                    <th>Candidate</th>
-                    <th>Fit Score</th>
-                    <th>Status</th>
+                    <th>Employee</th>
+                    <th>Department</th>
+                    <th>Fit</th>
+                    <th>Gaps</th>
+                    <th>Decision</th>
                   </tr>
                 </thead>
-                <tbody>
+                <tbody id="opportunityMatchRows">
                   {!selectedOppId ? (
                     <tr>
-                      <td colSpan="3" style={{ textAlign: "center", padding: "24px" }}>
-                        Select an opportunity to view or run candidate matches.
+                      <td className="empty-cell" colSpan="5">
+                        Select an opportunity.
                       </td>
                     </tr>
                   ) : matches.length === 0 ? (
                     <tr>
-                      <td colSpan="3" style={{ textAlign: "center", padding: "24px" }}>
-                        No matches recorded yet. Click 'Run match' to evaluate the workforce.
+                      <td className="empty-cell" colSpan="5">
+                        No matches saved yet. Click Run match to calculate qualification scores.
                       </td>
                     </tr>
                   ) : (
                     matches.map((m) => (
-                      <tr key={m.id}>
+                      <tr key={m.match_id || m.matchId || m.id}>
                         <td>
-                          <strong>{m.employeeName || `Employee #${m.employeeId}`}</strong>
+                          <span className="cell-primary">{m.employee_name || m.employeeName}</span>
+                          <span className="secondary">ID #{m.employee_id || m.employeeId}</span>
                         </td>
-                        <td>
-                          <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                            <div className="mini-track">
-                              <div
-                                className="mini-fill"
-                                style={{ width: `${Math.min(100, m.matchScore || 0)}%` }}
-                              />
-                            </div>
-                            <span>{m.matchScore}%</span>
-                          </div>
+                        <td>{m.department_name || m.departmentName || "—"}</td>
+                        <td className="cell-primary">
+                          {Math.round(Number(m.match_score ?? m.matchScore ?? 0))}%
                         </td>
-                        <td>
-                          <span className={`status-pill status-${(m.status || "suggested").toLowerCase()}`}>
-                            {m.status || "SUGGESTED"}
-                          </span>
+                        <td>{numberFormat.format(Number(m.gaps_count ?? m.gapsCount ?? 0))}</td>
+                        <td className="table-actions">
+                          <button
+                            className="btn btn-small btn-primary"
+                            type="button"
+                            onClick={() => handleChangeMatchStatus(m.match_id || m.matchId || m.id, "ACCEPTED")}
+                          >
+                            Accept
+                          </button>
+                          <button
+                            className="btn btn-small btn-danger"
+                            type="button"
+                            onClick={() => handleChangeMatchStatus(m.match_id || m.matchId || m.id, "REJECTED")}
+                          >
+                            Reject
+                          </button>
                         </td>
                       </tr>
                     ))
@@ -256,11 +401,11 @@ export default function OpportunitiesView({ currentUser }) {
               </table>
             </div>
           </div>
-        </div>
+        </article>
       </div>
 
-      {/* Individual Skill Gap Analysis */}
-      <div className="data-card" style={{ marginTop: "24px" }}>
+      {/* Individual skill-gap analysis */}
+      <article className="data-card" style={{ marginTop: "14px" }}>
         <div className="data-card-head">
           <div>
             <h2>Individual skill-gap analysis</h2>
@@ -268,27 +413,29 @@ export default function OpportunitiesView({ currentUser }) {
           </div>
         </div>
         <div className="data-card-body">
-          <div className="toolbar" style={{ border: "none", padding: 0, marginBottom: "16px" }}>
-            <div className="toolbar-group">
+          <div className="toolbar" style={{ margin: 0 }}>
+            <div className="toolbar-start">
               <select
-                className="control-select"
+                className="control"
+                id="gapEmployee"
                 value={gapEmpId}
                 onChange={(e) => setGapEmpId(e.target.value)}
               >
-                <option value="">Choose employee…</option>
+                <option value="">Choose employee</option>
                 {employees.map((e) => (
                   <option key={e.id} value={e.id}>
-                    {e.firstName} {e.lastName}
+                    {e.firstName} {e.lastName} · #{e.id}
                   </option>
                 ))}
               </select>
 
               <select
-                className="control-select"
+                className="control"
+                id="gapJobTitle"
                 value={gapTitleId}
                 onChange={(e) => setGapTitleId(e.target.value)}
               >
-                <option value="">Choose target job title…</option>
+                <option value="">Choose target job title</option>
                 {jobTitles.map((t) => (
                   <option key={t.id} value={t.id}>
                     {t.title}
@@ -296,58 +443,103 @@ export default function OpportunitiesView({ currentUser }) {
                 ))}
               </select>
 
-              <button className="btn btn-primary" onClick={handleRunIndividualGap}>
+              <button className="btn btn-primary" type="button" onClick={handleRunIndividualGap}>
                 Analyze gaps
               </button>
             </div>
           </div>
 
-          {gapResult ? (
-            <div style={{ padding: "16px", background: "var(--bg-ivory)", borderRadius: "var(--radius-md)" }}>
-              <div style={{ fontWeight: "700", marginBottom: "8px" }}>
-                Analysis completed for target title #{gapResult.targetJobTitleId || gapTitleId}
+          <div id="gapResult" style={{ marginTop: "13px" }}>
+            {!gapResult ? (
+              <div className="empty-state">
+                Choose a person and target role to calculate a skill-gap analysis.
               </div>
-              <p className="secondary-text">
-                Overall fit score: <strong>{gapResult.overallFitScore ?? "—"}%</strong> | Identified gaps:{" "}
-                <strong>{gapResult.gapDetails?.length || 0} skill(s)</strong>
-              </p>
-            </div>
-          ) : (
-            <div style={{ padding: "20px", textAlign: "center", color: "var(--text-muted)" }}>
-              Select an employee and role to calculate their qualification fit.
-            </div>
-          )}
+            ) : (
+              <div>
+                <div className="metric-strip">
+                  <div className="mini-stat">
+                    <div className="mini-stat-label">Employee</div>
+                    <div className="mini-stat-value">{gapResult.employeeName || "—"}</div>
+                  </div>
+                  <div className="mini-stat">
+                    <div className="mini-stat-label">Target role</div>
+                    <div className="mini-stat-value">{gapResult.targetJobTitle || "—"}</div>
+                  </div>
+                  <div className="mini-stat">
+                    <div className="mini-stat-label">Skill gaps</div>
+                    <div className="mini-stat-value">{gapResult.gapsCount ?? 0}</div>
+                  </div>
+                </div>
+                <p className="muted" style={{ margin: "10px 0" }}>
+                  {gapResult.summary || "Skill-gap analysis saved."}
+                </p>
+                {gapResult.details && gapResult.details.length > 0 && (
+                  <div className="data-table-wrap">
+                    <table className="data-table">
+                      <thead>
+                        <tr>
+                          <th>Skill</th>
+                          <th>Current score</th>
+                          <th>Required score</th>
+                          <th>Gap</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {gapResult.details.map((d, idx) => (
+                          <tr key={idx}>
+                            <td>{d.skillName}</td>
+                            <td>{d.currentScore ?? "None"}</td>
+                            <td>{d.requiredScore}</td>
+                            <td>
+                              <span style={{ color: d.gap > 0 ? "var(--purple-primary)" : "inherit", fontWeight: 700 }}>
+                                {d.gap > 0 ? `-${d.gap}` : "Met"}
+                              </span>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
         </div>
-      </div>
+      </article>
 
       {/* Create Opportunity Modal */}
       <Modal
         isOpen={isCreateModalOpen}
-        title="Create Internal Opportunity"
-        subtitle="Define role requirements and departmental team"
+        title="Create opportunity"
+        subtitle="Define an internal role and the weighted skills required to match people."
         onClose={() => setIsCreateModalOpen(false)}
         onSubmit={handleCreateOpportunity}
-        submitLabel="Create opportunity"
+        submitLabel="Create & publish"
       >
-        <div className="form-field">
-          <label className="form-label">Role Title *</label>
-          <input
-            className="form-input"
-            required
-            value={oppForm.title}
-            onChange={(e) => setOppForm({ ...oppForm, title: e.target.value })}
-          />
-        </div>
-        <div className="form-field">
-          <label className="form-label">Description</label>
-          <textarea
-            className="form-textarea"
-            rows="3"
-            value={oppForm.description}
-            onChange={(e) => setOppForm({ ...oppForm, description: e.target.value })}
-          />
-        </div>
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+        <div className="form-grid">
+          <div className="form-field">
+            <label className="form-label">Opportunity title *</label>
+            <input
+              className="form-input"
+              required
+              maxLength={200}
+              value={oppForm.title}
+              onChange={(e) => setOppForm({ ...oppForm, title: e.target.value })}
+            />
+          </div>
+          <div className="form-field">
+            <label className="form-label">Type</label>
+            <select
+              className="form-select"
+              value={oppForm.type}
+              onChange={(e) => setOppForm({ ...oppForm, type: e.target.value })}
+            >
+              <option value="INTERNAL">INTERNAL</option>
+              <option value="PROJECT">PROJECT</option>
+              <option value="TEMPORARY">TEMPORARY</option>
+              <option value="OTHER">OTHER</option>
+            </select>
+          </div>
           <div className="form-field">
             <label className="form-label">Department</label>
             <select
@@ -355,7 +547,7 @@ export default function OpportunitiesView({ currentUser }) {
               value={oppForm.departmentId}
               onChange={(e) => setOppForm({ ...oppForm, departmentId: e.target.value })}
             >
-              <option value="">Select department</option>
+              <option value="">Any department</option>
               {departments.map((d) => (
                 <option key={d.id} value={d.id}>
                   {d.name}
@@ -364,17 +556,106 @@ export default function OpportunitiesView({ currentUser }) {
             </select>
           </div>
           <div className="form-field">
-            <label className="form-label">Status</label>
+            <label className="form-label">Related job title</label>
             <select
               className="form-select"
-              value={oppForm.status}
-              onChange={(e) => setOppForm({ ...oppForm, status: e.target.value })}
+              value={oppForm.jobTitleId}
+              onChange={(e) => setOppForm({ ...oppForm, jobTitleId: e.target.value })}
             >
-              <option value="OPEN">OPEN</option>
-              <option value="CLOSED">CLOSED</option>
-              <option value="DRAFT">DRAFT</option>
+              <option value="">No linked job title</option>
+              {jobTitles.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.title}
+                </option>
+              ))}
             </select>
           </div>
+          <div className="form-field">
+            <label className="form-label">Open date</label>
+            <input
+              className="form-input"
+              type="date"
+              value={oppForm.openDate}
+              onChange={(e) => setOppForm({ ...oppForm, openDate: e.target.value })}
+            />
+          </div>
+          <div className="form-field">
+            <label className="form-label">Close date</label>
+            <input
+              className="form-input"
+              type="date"
+              value={oppForm.closeDate}
+              onChange={(e) => setOppForm({ ...oppForm, closeDate: e.target.value })}
+            />
+          </div>
+          <div className="form-field" style={{ gridColumn: "1 / -1" }}>
+            <label className="form-label">Description</label>
+            <textarea
+              className="form-textarea"
+              rows="3"
+              maxLength={2000}
+              value={oppForm.description}
+              onChange={(e) => setOppForm({ ...oppForm, description: e.target.value })}
+            />
+          </div>
+        </div>
+
+        <div className="repeat-head" style={{ marginTop: "15px", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+          <strong>Weighted skill requirements</strong>
+          <button className="btn btn-small" type="button" onClick={handleAddRequirementLine}>
+            ＋ Add skill
+          </button>
+        </div>
+
+        <div className="requirements-list" style={{ marginTop: "10px", display: "flex", flexDirection: "column", gap: "8px" }}>
+          {oppForm.requirements.map((req, idx) => (
+            <div key={idx} className="requirement-row" style={{ display: "grid", gridTemplateColumns: "2fr 2fr 1fr auto", gap: "8px", alignItems: "center" }}>
+              <select
+                className="form-select"
+                required
+                value={req.skillId}
+                onChange={(e) => handleRequirementChange(idx, "skillId", e.target.value)}
+              >
+                <option value="">Select skill</option>
+                {skills.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name}
+                  </option>
+                ))}
+              </select>
+
+              <select
+                className="form-select"
+                required
+                value={req.requiredLevelId}
+                onChange={(e) => handleRequirementChange(idx, "requiredLevelId", e.target.value)}
+              >
+                <option value="">Required level</option>
+                {levels.map((l) => (
+                  <option key={l.id} value={l.id}>
+                    {l.name} (L{l.levelNumber})
+                  </option>
+                ))}
+              </select>
+
+              <input
+                className="form-input"
+                type="number"
+                min="1"
+                placeholder="Weight"
+                value={req.weight}
+                onChange={(e) => handleRequirementChange(idx, "weight", e.target.value)}
+              />
+
+              <button
+                className="btn btn-small btn-danger"
+                type="button"
+                onClick={() => handleRemoveRequirementLine(idx)}
+              >
+                ✕
+              </button>
+            </div>
+          ))}
         </div>
       </Modal>
     </div>

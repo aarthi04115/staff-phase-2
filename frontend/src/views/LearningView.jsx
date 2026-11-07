@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { api, asList } from "../services/api";
+import { api, asList, formatDate } from "../services/api";
 import { useToast } from "../context/ToastContext";
 import Modal from "../components/Modal";
 
@@ -15,9 +15,8 @@ export default function LearningView({ currentUser }) {
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [assessmentForm, setAssessmentForm] = useState({
     title: "",
+    durationMinutes: "",
     description: "",
-    durationMinutes: 30,
-    passingScore: 70,
     questions: [],
   });
 
@@ -41,7 +40,11 @@ export default function LearningView({ currentUser }) {
   const loadAssessments = async () => {
     try {
       const res = await api("/api/assessments");
-      setAssessments(asList(res));
+      const list = asList(res);
+      setAssessments(list);
+      if (list.length > 0 && !selectedAssessmentId) {
+        setSelectedAssessmentId(String(list[0].id));
+      }
     } catch (err) {
       console.error(err);
     }
@@ -57,6 +60,7 @@ export default function LearningView({ currentUser }) {
   };
 
   const loadAssignments = async (id) => {
+    if (!id) return;
     try {
       const res = await api(`/api/assessments/${id}/assignments`);
       setAssignments(asList(res));
@@ -65,24 +69,130 @@ export default function LearningView({ currentUser }) {
     }
   };
 
+  const handleOpenCreateModal = () => {
+    setAssessmentForm({
+      title: "",
+      durationMinutes: 30,
+      description: "",
+      questions: [
+        {
+          questionText: "",
+          points: 1,
+          options: [
+            { optionText: "", correct: true },
+            { optionText: "", correct: false },
+          ],
+        },
+      ],
+    });
+    setIsCreateModalOpen(true);
+  };
+
+  const handleAddQuestion = () => {
+    setAssessmentForm((prev) => ({
+      ...prev,
+      questions: [
+        ...prev.questions,
+        {
+          questionText: "",
+          points: 1,
+          options: [
+            { optionText: "", correct: true },
+            { optionText: "", correct: false },
+          ],
+        },
+      ],
+    }));
+  };
+
+  const handleRemoveQuestion = (qIndex) => {
+    setAssessmentForm((prev) => ({
+      ...prev,
+      questions: prev.questions.filter((_, idx) => idx !== qIndex),
+    }));
+  };
+
+  const handleAddOption = (qIndex) => {
+    setAssessmentForm((prev) => {
+      const questions = [...prev.questions];
+      questions[qIndex].options.push({ optionText: "", correct: false });
+      return { ...prev, questions };
+    });
+  };
+
+  const handleRemoveOption = (qIndex, oIndex) => {
+    setAssessmentForm((prev) => {
+      const questions = [...prev.questions];
+      questions[qIndex].options = questions[qIndex].options.filter((_, idx) => idx !== oIndex);
+      return { ...prev, questions };
+    });
+  };
+
+  const handleSetCorrectOption = (qIndex, oIndex) => {
+    setAssessmentForm((prev) => {
+      const questions = [...prev.questions];
+      questions[qIndex].options = questions[qIndex].options.map((opt, idx) => ({
+        ...opt,
+        correct: idx === oIndex,
+      }));
+      return { ...prev, questions };
+    });
+  };
+
   const handleCreateAssessment = async () => {
+    if (!assessmentForm.title.trim()) {
+      showToast("Assessment title is required.", "error");
+      return;
+    }
+    const filteredQuestions = assessmentForm.questions
+      .map((q) => ({
+        questionText: q.questionText.trim(),
+        points: Number(q.points || 1),
+        options: q.options
+          .map((opt) => ({ optionText: opt.optionText.trim(), correct: opt.correct }))
+          .filter((opt) => opt.optionText),
+      }))
+      .filter((q) => q.questionText);
+
+    if (filteredQuestions.length === 0) {
+      showToast("Add at least one question.", "error");
+      return;
+    }
+
+    for (const [index, question] of filteredQuestions.entries()) {
+      if (question.options.length < 2) {
+        showToast(`Question ${index + 1} needs at least two answer options.`, "error");
+        return;
+      }
+      if (!question.options.some((opt) => opt.correct)) {
+        showToast(`Choose the correct option for question ${index + 1}.`, "error");
+        return;
+      }
+    }
+
     try {
-      await api("/api/assessments", {
+      const created = await api("/api/assessments", {
         method: "POST",
         body: {
-          title: assessmentForm.title,
-          description: assessmentForm.description,
-          durationMinutes: Number(assessmentForm.durationMinutes),
-          passingScore: Number(assessmentForm.passingScore),
-          questions: assessmentForm.questions,
+          title: assessmentForm.title.trim(),
+          description: assessmentForm.description.trim() || null,
+          durationMinutes: assessmentForm.durationMinutes ? Number(assessmentForm.durationMinutes) : null,
+          questions: filteredQuestions,
         },
       });
-      showToast("Assessment created successfully.");
+      showToast("Assessment published.");
       setIsCreateModalOpen(false);
+      setSelectedAssessmentId(String(created.id));
       loadAssessments();
     } catch (err) {
       showToast(err.message, "error");
     }
+  };
+
+  const handleOpenAssign = (id) => {
+    setSelectedAssessmentId(String(id));
+    setTargetEmployeeId("");
+    setIsAssignModalOpen(true);
   };
 
   const handleAssign = async () => {
@@ -100,10 +210,15 @@ export default function LearningView({ currentUser }) {
   };
 
   const handleReviewAssignment = async (id, decision) => {
+    const revId = Number(reviewerId || 1);
+    if (!revId || revId < 1) {
+      showToast("Enter a valid reviewer employee ID first.", "error");
+      return;
+    }
     try {
       await api(`/api/employee-assessments/${id}/${decision}`, {
         method: "PATCH",
-        body: { validatorEmployeeId: Number(reviewerId) || 1 },
+        body: { validatorEmployeeId: revId },
       });
       showToast(`Assessment marked as ${decision}.`);
       if (selectedAssessmentId) loadAssignments(selectedAssessmentId);
@@ -112,169 +227,88 @@ export default function LearningView({ currentUser }) {
     }
   };
 
-  const addQuestion = () => {
-    setAssessmentForm((prev) => ({
-      ...prev,
-      questions: [
-        ...prev.questions,
-        {
-          questionText: "Sample question?",
-          questionType: "MULTIPLE_CHOICE",
-          points: 10,
-          options: [
-            { optionText: "Option A", correct: true },
-            { optionText: "Option B", correct: false },
-          ],
-        },
-      ],
-    }));
-  };
+  const numberFormat = new Intl.NumberFormat();
 
   return (
-    <div>
-      <div className="section-header" style={{ marginTop: 0 }}>
+    <div className="page-view" id="view-learning">
+      <div className="view-heading">
         <div>
-          <h2>Learning &amp; assessments</h2>
-          <p>Create question sets, assign them to employees, track attempts and review completed scores.</p>
+          <h1>Learning &amp; assessments</h1>
+          <p>Create question sets, assign them to employees, submit attempts and review completed scores.</p>
         </div>
-        <button className="btn btn-primary" onClick={() => setIsCreateModalOpen(true)}>
-          ＋ Create assessment
-        </button>
+        <div className="heading-actions">
+          <div className="reviewer-box">
+            <label htmlFor="reviewerIdLearning">Reviewer employee ID</label>
+            <input
+              className="control"
+              id="reviewerIdLearning"
+              type="number"
+              min="1"
+              value={reviewerId}
+              onChange={(e) => setReviewerId(e.target.value)}
+              aria-label="Assessment reviewer employee ID"
+            />
+          </div>
+          <button className="btn btn-primary" type="button" onClick={handleOpenCreateModal}>
+            ＋ Create assessment
+          </button>
+        </div>
       </div>
 
       <div className="grid-two">
-        <div className="data-card">
+        {/* Assessment library */}
+        <article className="data-card">
           <div className="data-card-head">
             <div>
               <h2>Assessment library</h2>
-              <p>Published question sets</p>
+              <p>Published question sets available for assignment</p>
             </div>
-            <span className="panel-badge">{assessments.length} ASSESSMENTS</span>
+            <span className="panel-badge" id="assessmentCount">
+              {numberFormat.format(assessments.length)} ASSESSMENTS
+            </span>
           </div>
           <div className="data-card-body flush">
             <div className="data-table-wrap">
               <table className="data-table">
                 <thead>
                   <tr>
-                    <th>Title</th>
+                    <th>Assessment</th>
+                    <th>Questions</th>
                     <th>Duration</th>
                     <th>Actions</th>
                   </tr>
                 </thead>
-                <tbody>
+                <tbody id="assessmentRows">
                   {assessments.length === 0 ? (
                     <tr>
-                      <td colSpan="3" style={{ textAlign: "center", padding: "24px" }}>
-                        No assessments created yet.
+                      <td className="empty-cell" colSpan="4">
+                        No assessments yet. Create a question set to get started.
                       </td>
                     </tr>
                   ) : (
-                    assessments.map((a) => (
-                      <tr
-                        key={a.id}
-                        style={{
-                          background: selectedAssessmentId === String(a.id) ? "var(--purple-light)" : "transparent",
-                          cursor: "pointer",
-                        }}
-                        onClick={() => setSelectedAssessmentId(String(a.id))}
-                      >
+                    assessments.map((item) => (
+                      <tr key={item.id} data-selected={String(item.id) === String(selectedAssessmentId)}>
                         <td>
-                          <strong>{a.title}</strong>
-                          <div className="secondary-text">{a.description || "No description"}</div>
+                          <span className="cell-primary">{item.title}</span>
+                          <span className="secondary">{item.description || "No description"}</span>
                         </td>
-                        <td>{a.durationMinutes ? `${a.durationMinutes} min` : "—"}</td>
+                        <td>{numberFormat.format(Number(item.questionCount || item.questions?.length || 0))}</td>
+                        <td>{item.durationMinutes ? `${item.durationMinutes} min` : "—"}</td>
                         <td>
-                          <button
-                            className="btn btn-small"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setSelectedAssessmentId(String(a.id));
-                              setIsAssignModalOpen(true);
-                            }}
-                          >
-                            Assign
-                          </button>
-                        </td>
-                      </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        </div>
-
-        <div className="data-card">
-          <div className="data-card-head">
-            <div>
-              <h2>Assignments &amp; Review</h2>
-              <p>Attempts and scores for selected assessment</p>
-            </div>
-          </div>
-          <div className="data-card-body">
-            <div className="form-field" style={{ marginBottom: "16px" }}>
-              <label className="form-label">Select assessment to inspect:</label>
-              <select
-                className="control-select"
-                value={selectedAssessmentId}
-                onChange={(e) => setSelectedAssessmentId(e.target.value)}
-              >
-                <option value="">Choose assessment…</option>
-                {assessments.map((a) => (
-                  <option key={a.id} value={a.id}>
-                    {a.title}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div className="data-table-wrap">
-              <table className="data-table">
-                <thead>
-                  <tr>
-                    <th>Employee</th>
-                    <th>Status</th>
-                    <th>Score</th>
-                    <th>Review</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {!selectedAssessmentId ? (
-                    <tr>
-                      <td colSpan="4" style={{ textAlign: "center", padding: "24px" }}>
-                        Select an assessment from the left or dropdown above.
-                      </td>
-                    </tr>
-                  ) : assignments.length === 0 ? (
-                    <tr>
-                      <td colSpan="4" style={{ textAlign: "center", padding: "24px" }}>
-                        No employee assignments recorded for this assessment.
-                      </td>
-                    </tr>
-                  ) : (
-                    assignments.map((asg) => (
-                      <tr key={asg.id}>
-                        <td>{asg.employeeName || `Employee #${asg.employeeId}`}</td>
-                        <td>
-                          <span className={`status-pill status-${(asg.status || "pending").toLowerCase()}`}>
-                            {asg.status}
-                          </span>
-                        </td>
-                        <td>{asg.score != null ? `${asg.score}%` : "—"}</td>
-                        <td>
-                          <div style={{ display: "flex", gap: "6px" }}>
+                          <div className="table-actions">
                             <button
                               className="btn btn-small btn-primary"
-                              onClick={() => handleReviewAssignment(asg.id, "validate")}
+                              type="button"
+                              onClick={() => handleOpenAssign(item.id)}
                             >
-                              Pass
+                              Assign
                             </button>
                             <button
                               className="btn btn-small"
-                              style={{ color: "#c65858", borderColor: "#f2c8c8" }}
-                              onClick={() => handleReviewAssignment(asg.id, "reject")}
+                              type="button"
+                              onClick={() => setSelectedAssessmentId(String(item.id))}
                             >
-                              Fail
+                              Assignments
                             </button>
                           </div>
                         </td>
@@ -285,66 +319,250 @@ export default function LearningView({ currentUser }) {
               </table>
             </div>
           </div>
-        </div>
+        </article>
+
+        {/* Assignments & review */}
+        <article className="data-card">
+          <div className="data-card-head">
+            <div>
+              <h2>Assignments &amp; review</h2>
+              <p>Track attempts and validate completed results</p>
+            </div>
+          </div>
+          <div className="data-card-body">
+            <label className="field">
+              <span className="field-label">Assessment</span>
+              <select
+                className="field-control"
+                id="assignmentAssessment"
+                value={selectedAssessmentId}
+                onChange={(e) => setSelectedAssessmentId(e.target.value)}
+              >
+                <option value="">Choose an assessment</option>
+                {assessments.map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.title}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <div className="data-table-wrap" style={{ marginTop: "12px" }}>
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th>Employee</th>
+                    <th>Status</th>
+                    <th>Score</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="assignmentRows">
+                  {!selectedAssessmentId ? (
+                    <tr>
+                      <td className="empty-cell" colSpan="4">
+                        Select an assessment to review assignments.
+                      </td>
+                    </tr>
+                  ) : assignments.length === 0 ? (
+                    <tr>
+                      <td className="empty-cell" colSpan="4">
+                        No employees are assigned to this assessment yet.
+                      </td>
+                    </tr>
+                  ) : (
+                    assignments.map((asg) => (
+                      <tr key={asg.id}>
+                        <td>
+                          <span className="cell-primary">{asg.employeeName}</span>
+                          <span className="secondary">
+                            {asg.assignedDate ? `Assigned ${formatDate(asg.assignedDate)}` : `ID #${asg.employeeId}`}
+                          </span>
+                        </td>
+                        <td>
+                          <span className={`status-pill status-${String(asg.status || "pending").toLowerCase()}`}>
+                            {asg.status}
+                          </span>
+                        </td>
+                        <td>{asg.score != null ? `${Number(asg.score).toFixed(1)}%` : "—"}</td>
+                        <td>
+                          <div className="table-actions">
+                            {asg.status !== "COMPLETED" ? (
+                              <button className="btn btn-small btn-primary" type="button">
+                                Submit
+                              </button>
+                            ) : asg.validationStatus !== "VALIDATED" && asg.validationStatus !== "REJECTED" ? (
+                              <>
+                                <button
+                                  className="btn btn-small btn-primary"
+                                  type="button"
+                                  onClick={() => handleReviewAssignment(asg.id, "validate")}
+                                >
+                                  Validate
+                                </button>
+                                <button
+                                  className="btn btn-small btn-danger"
+                                  type="button"
+                                  onClick={() => handleReviewAssignment(asg.id, "reject")}
+                                >
+                                  Reject
+                                </button>
+                              </>
+                            ) : (
+                              <span className={`status-pill status-${String(asg.validationStatus).toLowerCase()}`}>
+                                {asg.validationStatus}
+                              </span>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </article>
+      </div>
+
+      <div className="notice" style={{ marginTop: "14px" }}>
+        Attempts are scored automatically for correct multiple-choice options. Open-text responses are stored by the API but are not included in the automatic score.
       </div>
 
       {/* Create Assessment Modal */}
       <Modal
         isOpen={isCreateModalOpen}
-        title="Create New Assessment"
-        subtitle="Configure title, duration, and question sets"
+        title="Create assessment"
+        subtitle="Build a multiple-choice question set and publish it for assignment."
         onClose={() => setIsCreateModalOpen(false)}
         onSubmit={handleCreateAssessment}
-        submitLabel="Create assessment"
+        submitLabel="Publish assessment"
       >
-        <div className="form-field">
-          <label className="form-label">Title *</label>
-          <input
-            className="form-input"
-            required
-            value={assessmentForm.title}
-            onChange={(e) => setAssessmentForm({ ...assessmentForm, title: e.target.value })}
-          />
-        </div>
-        <div className="form-field">
-          <label className="form-label">Description</label>
-          <input
-            className="form-input"
-            value={assessmentForm.description}
-            onChange={(e) => setAssessmentForm({ ...assessmentForm, description: e.target.value })}
-          />
-        </div>
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+        <div className="form-grid">
+          <div className="form-field">
+            <label className="form-label">Assessment title *</label>
+            <input
+              className="form-input"
+              required
+              maxLength={200}
+              value={assessmentForm.title}
+              onChange={(e) => setAssessmentForm({ ...assessmentForm, title: e.target.value })}
+            />
+          </div>
           <div className="form-field">
             <label className="form-label">Duration (minutes)</label>
             <input
               className="form-input"
               type="number"
+              min="1"
+              max="600"
               value={assessmentForm.durationMinutes}
               onChange={(e) => setAssessmentForm({ ...assessmentForm, durationMinutes: e.target.value })}
             />
           </div>
-          <div className="form-field">
-            <label className="form-label">Passing Score (%)</label>
-            <input
-              className="form-input"
-              type="number"
-              value={assessmentForm.passingScore}
-              onChange={(e) => setAssessmentForm({ ...assessmentForm, passingScore: e.target.value })}
+          <div className="form-field" style={{ gridColumn: "1 / -1" }}>
+            <label className="form-label">Description</label>
+            <textarea
+              className="form-textarea"
+              rows="3"
+              maxLength={2000}
+              value={assessmentForm.description}
+              onChange={(e) => setAssessmentForm({ ...assessmentForm, description: e.target.value })}
             />
           </div>
         </div>
 
-        <div style={{ marginTop: "12px" }}>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px" }}>
-            <span className="form-label">Questions ({assessmentForm.questions.length})</span>
-            <button className="btn btn-small" type="button" onClick={addQuestion}>
-              ＋ Add question
-            </button>
-          </div>
-          {assessmentForm.questions.map((q, idx) => (
-            <div key={idx} style={{ padding: "8px", border: "1px solid var(--line-border)", borderRadius: "6px", marginBottom: "6px" }}>
-              <strong>Q{idx + 1}:</strong> {q.questionText} ({q.options.length} options)
+        <div className="repeat-head" style={{ marginTop: "15px", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+          <strong>Questions</strong>
+          <button className="btn btn-small" type="button" onClick={handleAddQuestion}>
+            ＋ Add question
+          </button>
+        </div>
+
+        <div className="question-list" style={{ marginTop: "10px", display: "flex", flexDirection: "column", gap: "12px" }}>
+          {assessmentForm.questions.map((q, qIdx) => (
+            <div key={qIdx} className="question-block" style={{ padding: "12px", border: "1px solid var(--line-border)", borderRadius: "8px" }}>
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 80px auto", gap: "8px", marginBottom: "8px" }}>
+                <input
+                  className="form-input"
+                  placeholder="Question text"
+                  value={q.questionText}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setAssessmentForm((prev) => {
+                      const questions = [...prev.questions];
+                      questions[qIdx].questionText = val;
+                      return { ...prev, questions };
+                    });
+                  }}
+                />
+                <input
+                  className="form-input"
+                  type="number"
+                  min="1"
+                  placeholder="Points"
+                  value={q.points}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setAssessmentForm((prev) => {
+                      const questions = [...prev.questions];
+                      questions[qIdx].points = val;
+                      return { ...prev, questions };
+                    });
+                  }}
+                />
+                <button
+                  className="btn btn-small btn-danger"
+                  type="button"
+                  onClick={() => handleRemoveQuestion(qIdx)}
+                >
+                  ✕
+                </button>
+              </div>
+
+              <div style={{ marginLeft: "12px", display: "flex", flexDirection: "column", gap: "6px" }}>
+                {q.options.map((opt, oIdx) => (
+                  <div key={oIdx} style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                    <input
+                      type="radio"
+                      name={`correctOption_${qIdx}`}
+                      checked={opt.correct}
+                      onChange={() => handleSetCorrectOption(qIdx, oIdx)}
+                    />
+                    <input
+                      className="form-input"
+                      placeholder={`Option ${oIdx + 1}`}
+                      style={{ flex: 1 }}
+                      value={opt.optionText}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setAssessmentForm((prev) => {
+                          const questions = [...prev.questions];
+                          questions[qIdx].options[oIdx].optionText = val;
+                          return { ...prev, questions };
+                        });
+                      }}
+                    />
+                    {q.options.length > 2 && (
+                      <button
+                        className="btn btn-small btn-danger"
+                        type="button"
+                        onClick={() => handleRemoveOption(qIdx, oIdx)}
+                      >
+                        ✕
+                      </button>
+                    )}
+                  </div>
+                ))}
+                <button
+                  className="btn btn-small"
+                  type="button"
+                  style={{ alignSelf: "flex-start", marginTop: "4px" }}
+                  onClick={() => handleAddOption(qIdx)}
+                >
+                  ＋ Add option
+                </button>
+              </div>
             </div>
           ))}
         </div>
@@ -353,24 +571,24 @@ export default function LearningView({ currentUser }) {
       {/* Assign Modal */}
       <Modal
         isOpen={isAssignModalOpen}
-        title="Assign Assessment"
-        subtitle="Choose an employee to assign this assessment"
+        title="Assign assessment"
+        subtitle="Choose an employee to receive this question set."
         onClose={() => setIsAssignModalOpen(false)}
         onSubmit={handleAssign}
-        submitLabel="Assign to employee"
+        submitLabel="Create assignment"
       >
         <div className="form-field">
-          <label className="form-label">Employee</label>
+          <label className="form-label">Employee *</label>
           <select
             className="form-select"
             value={targetEmployeeId}
             onChange={(e) => setTargetEmployeeId(e.target.value)}
             required
           >
-            <option value="">Select an employee…</option>
+            <option value="">Choose an employee</option>
             {employees.map((emp) => (
               <option key={emp.id} value={emp.id}>
-                {emp.firstName} {emp.lastName} ({emp.email})
+                {emp.firstName} {emp.lastName} · #{emp.id}
               </option>
             ))}
           </select>
