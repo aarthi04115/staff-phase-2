@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>STAFF Backend — Database Selection &amp; Implementation Plan</title>
+<style>
+  @page { size: A4; margin: 18mm 16mm 18mm 16mm; }
+  * { box-sizing: border-box; }
+  html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body {
+    font-family: "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+    color: #1b2430; font-size: 10.5pt; line-height: 1.55; margin: 0;
+  }
+  .cover { border-bottom: 3px solid #0e7c86; padding-bottom: 18px; margin-bottom: 26px; }
+  .eyebrow { font-size: 8.5pt; letter-spacing: 2px; text-transform: uppercase; color: #0e7c86; font-weight: 600; }
+  h1 { font-size: 24pt; color: #0f1b2d; margin: 8px 0 4px; letter-spacing: -0.3px; }
+  .subtitle { font-size: 12pt; color: #4a5568; margin: 0 0 14px; }
+  .meta { width: 100%; border-collapse: collapse; margin-top: 10px; }
+  .meta td { padding: 5px 10px; border: 1px solid #d7dde5; font-size: 9pt; vertical-align: top; }
+  .meta td:first-child { width: 26%; background: #f2f5f8; font-weight: 600; color: #334155; }
+  h2 {
+    font-size: 13.5pt; color: #0f1b2d; margin: 26px 0 10px;
+    padding-bottom: 5px; border-bottom: 1.5px solid #d7dde5;
+    page-break-after: avoid;
+  }
+  h3 { font-size: 11pt; color: #0e7c86; margin: 16px 0 6px; page-break-after: avoid; }
+  p { margin: 6px 0 10px; }
+  ul, ol { margin: 6px 0 12px; padding-left: 20px; }
+  li { margin-bottom: 4px; }
+  table { width: 100%; border-collapse: collapse; margin: 8px 0 16px; page-break-inside: auto; }
+  th {
+    background: #0f1b2d; color: #ffffff; text-align: left;
+    padding: 7px 9px; font-size: 8.8pt; font-weight: 600; letter-spacing: 0.3px;
+  }
+  td { padding: 7px 9px; border: 1px solid #d7dde5; font-size: 9.2pt; vertical-align: top; }
+  tr { page-break-inside: avoid; }
+  tbody tr:nth-child(even) td { background: #f7f9fb; }
+  .tag {
+    display: inline-block; padding: 1px 7px; border-radius: 9px;
+    font-size: 7.8pt; font-weight: 600; white-space: nowrap;
+  }
+  .tag-rec { background: #d9f2ee; color: #0b5e64; }
+  .tag-alt { background: #eef1f5; color: #4a5568; }
+  .tag-no  { background: #fbe3e3; color: #8a1f1f; }
+  .callout {
+    background: #f0f7f8; border-left: 4px solid #0e7c86;
+    padding: 10px 14px; margin: 12px 0 16px; font-size: 9.5pt;
+    page-break-inside: avoid;
+  }
+  .callout strong { color: #0b5e64; }
+  .warning {
+    background: #fdf6ec; border-left: 4px solid #c47f17;
+    padding: 10px 14px; margin: 12px 0 16px; font-size: 9.5pt;
+    page-break-inside: avoid;
+  }
+  code {
+    font-family: Consolas, "Courier New", monospace;
+    background: #eef1f5; padding: 1px 5px; border-radius: 3px; font-size: 8.8pt;
+  }
+  a { color: #0e5f86; text-decoration: none; word-break: break-all; }
+  .url { font-family: Consolas, "Courier New", monospace; font-size: 8.2pt; color: #0e5f86; }
+  .small { font-size: 8.5pt; color: #5a6573; }
+  .page-break { page-break-before: always; }
+  .flow { width: 100%; border-collapse: separate; border-spacing: 6px 0; margin: 10px 0 18px; }
+  .flow td {
+    border: 1px solid #cfd8e3; background: #f7f9fb; text-align: center;
+    font-size: 8.8pt; padding: 10px 8px; border-radius: 4px;
+  }
+  .flow .arrow { border: none; background: none; width: 18px; font-size: 14pt; color: #0e7c86; padding: 0; }
+  .footer {
+    margin-top: 28px; padding-top: 10px; border-top: 1px solid #d7dde5;
+    font-size: 8pt; color: #6b7684;
+  }
+  .toc td { border: none; padding: 3px 4px; font-size: 9.3pt; }
+  .toc td:first-child { width: 28px; color: #0e7c86; font-weight: 600; }
+</style>
+</head>
+<body>
+
+<div class="cover">
+  <div class="eyebrow">MarvelTech &middot; STAFF Platform</div>
+  <h1>Database Selection &amp; Implementation Plan</h1>
+  <p class="subtitle">Employee Management Foundation &middot; Skill Taxonomy &middot; Assessments &middot; Skills Matrix &middot; Opportunity Mapping &middot; Capacity Planning</p>
+  <table class="meta">
+    <tr><td>Project</td><td>STAFF Backend (Spring Boot 4.1.2, Java 21, MySQL 8)</td></tr>
+    <tr><td>Document</td><td>Database sourcing, schema design, migration and import plan</td></tr>
+    <tr><td>Date</td><td>31 October 2026</td></tr>
+    <tr><td>Status</td><td>Approved for implementation</td></tr>
+    <tr><td>Target database</td><td><code>staff_db</code> (MySQL 8, utf8mb4, InnoDB)</td></tr>
+  </table>
+</div>
+
+<h2>Contents</h2>
+<table class="toc">
+  <tr><td>1</td><td>Objective</td></tr>
+  <tr><td>2</td><td>Decision summary: Option 1 vs OrangeHRM</td></tr>
+  <tr><td>3</td><td>Database sources and links</td></tr>
+  <tr><td>4</td><td>Target schema map</td></tr>
+  <tr><td>5</td><td>Migration plan (Flyway)</td></tr>
+  <tr><td>6</td><td>Seed data plan</td></tr>
+  <tr><td>7</td><td>300,000-employee import plan</td></tr>
+  <tr><td>8</td><td>Application configuration changes</td></tr>
+  <tr><td>9</td><td>Phased implementation roadmap</td></tr>
+  <tr><td>10</td><td>Risks, licensing and data protection</td></tr>
+  <tr><td>11</td><td>Deliverables and next step</td></tr>
+</table>
+
+<h2>1. Objective</h2>
+<p>The STAFF backend requires a MySQL database that supports the full product vision, not just a single <code>employees</code> table. The audit of the current workspace found only the Spring Boot skeleton: no entities, no repository layer, no database configuration and no schema.</p>
+<p>This plan selects a proven, publicly available schema as the foundation, hardens it for MySQL 8, extends it with the capabilities that STAFF needs but public schemas do not provide, and defines a migration and data-import strategy that can be executed incrementally.</p>
+
+<div class="callout">
+  <strong>Scope of this document:</strong> database sourcing and design only. Application code (entities, repositories, services, controllers) is implemented in the phases defined in Section 9, using the schema produced here.
+</div>
+
+<h2>2. Decision summary: Option 1 vs OrangeHRM</h2>
+<p>Two serious candidates were evaluated. Option 1 is the <em>Employee Skills Assessment Tool</em> schema extended for STAFF. Option 4 is the OrangeHRM production schema.</p>
+
+<table>
+  <thead>
+    <tr><th style="width:22%">Criterion</th><th style="width:39%">Option 1 &mdash; Skills Assessment schema + STAFF extensions</th><th style="width:39%">Option 4 &mdash; OrangeHRM</th></tr>
+  </thead>
+  <tbody>
+    <tr><td>Feature fit</td><td>Directly models skill taxonomy, assessments, skill matrix, project matching and gap analysis &mdash; five of the seven STAFF capabilities.</td><td>Strong HR administration, leave, payroll and recruitment; does <strong>not</strong> model a skills taxonomy, opportunity engine or capacity forecasting.</td></tr>
+    <tr><td>Schema size</td><td>~40 tables, all relevant to STAFF.</td><td>100+ tables, most irrelevant to this product.</td></tr>
+    <tr><td>Spring Boot / JPA fit</td><td>Small, clean entity set; straightforward repository mapping.</td><td>PHP-oriented <code>ohrm_*</code> naming and conventions; costly to map and maintain.</td></tr>
+    <tr><td>Licensing</td><td>Generic design; the DDL is rewritten for this project, avoiding copied code.</td><td>GPL-3.0 &mdash; viral obligations if the product is distributed.</td></tr>
+    <tr><td>Effort</td><td>Days.</td><td>Weeks.</td></tr>
+    <tr><td>Verdict</td><td><span class="tag tag-rec">SELECTED</span></td><td><span class="tag tag-no">REJECTED</span></td></tr>
+  </tbody>
+</table>
+
+<div class="callout">
+  <strong>Decision:</strong> build on the Skills Assessment schema. OrangeHRM would add 100+ tables of unrelated HR functionality while still leaving STAFF&rsquo;s differentiating capabilities (taxonomy, matrix, opportunity mapping, forecasting) to be built from scratch.
+</div>
+
+<h2>3. Database sources and links</h2>
+<p>The following public sources were reviewed. All links are included for traceability and attribution.</p>
+
+<table>
+  <thead>
+    <tr><th style="width:26%">Source</th><th style="width:44%">Link</th><th style="width:30%">Role in this plan</th></tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><strong>Employee Skills Assessment Tool</strong><br><span class="small">32 tables: taxonomy, assessments, skill matrix, projects, gap analysis</span></td>
+      <td><span class="url">https://databasesample.com/database/employee-skills-assessment-tool-database</span></td>
+      <td><span class="tag tag-rec">PRIMARY BASE</span></td>
+    </tr>
+    <tr>
+      <td>MySQL DDL for the primary base</td>
+      <td><span class="url">https://databasesample.com/database/employee-skills-assessment-tool-database.mysql.sql</span></td>
+      <td>Reference DDL (rewritten and hardened)</td>
+    </tr>
+    <tr>
+      <td>PostgreSQL DDL for the primary base</td>
+      <td><span class="url">https://databasesample.com/database/employee-skills-assessment-tool-database.sql</span></td>
+      <td>Cross-check of relationships</td>
+    </tr>
+    <tr>
+      <td><strong>Employee Management System</strong><br><span class="small">35 tables: employees, departments, jobs, skills, reviews, training</span></td>
+      <td><span class="url">https://databasesample.com/database/employee-management-system-database</span></td>
+      <td><span class="tag tag-alt">REFERENCE</span></td>
+    </tr>
+    <tr>
+      <td>MySQL official Employees sample database</td>
+      <td><span class="url">https://github.com/datacharmer/test_db</span></td>
+      <td><span class="tag tag-rec">300K IMPORT</span></td>
+    </tr>
+    <tr>
+      <td>MySQL Employees sample documentation</td>
+      <td><span class="url">https://dev.mysql.com/doc/employee/en/</span></td>
+      <td>Import instructions and schema description</td>
+    </tr>
+    <tr>
+      <td>OrangeHRM</td>
+      <td><span class="url">https://github.com/orangehrm/orangehrm</span></td>
+      <td><span class="tag tag-no">EVALUATED</span></td>
+    </tr>
+    <tr>
+      <td>Moodle competency schema</td>
+      <td><span class="url">https://moodleschema.zoola.io/tables/competency.html</span></td>
+      <td>Reference for taxonomy hierarchy and rating scales</td>
+    </tr>
+    <tr>
+      <td>KSAMDS competency database</td>
+      <td><span class="url">https://github.com/ManoHarshaSappa/KSAMDS-Capstone</span></td>
+      <td>Reference for competency taxonomy modelling</td>
+    </tr>
+    <tr>
+      <td>HRMS database design</td>
+      <td><span class="url">https://github.com/TrineshCh/HRMS-DB-DESIGN</span></td>
+      <td>Reference for core HR relationships</td>
+    </tr>
+  </tbody>
+</table>
+
+<h2>4. Target schema map</h2>
+<p>The schema is organised into seven modules. Modules 1&ndash;4 are adapted from the primary base; module 5 is adapted from its development tables; modules 6&ndash;7 are new STAFF extensions.</p>
+
+<table>
+  <thead>
+    <tr><th style="width:4%">#</th><th style="width:22%">Module</th><th style="width:48%">Tables</th><th style="width:26%">STAFF capability</th></tr>
+  </thead>
+  <tbody>
+    <tr><td>1</td><td>Core HR</td><td><code>companies</code>, <code>departments</code>, <code>job_titles</code>, <code>users</code>, <code>roles</code>, <code>user_roles</code>, <code>employees</code></td><td>Employee Master</td></tr>
+    <tr><td>2</td><td>Skill taxonomy</td><td><code>skill_categories</code>, <code>skills</code>, <code>skill_levels</code>, <code>job_requirements</code></td><td>Skill Taxonomy</td></tr>
+    <tr><td>3</td><td>Assessments &amp; validation</td><td><code>assessments</code>, <code>assessment_questions</code>, <code>question_options</code>, <code>skill_assessments</code>, <code>employee_assessments</code>, <code>assessment_responses</code></td><td>Validated Self-Assessment</td></tr>
+    <tr><td>4</td><td>Skills matrix &amp; opportunities</td><td><code>employee_skills</code>, <code>projects</code>, <code>project_skills</code>, <code>employee_projects</code>, <code>opportunities</code>, <code>opportunity_skill_requirements</code>, <code>opportunity_matches</code>, <code>skill_gap_analyses</code></td><td>Skill Matrix, Opportunity Mapping</td></tr>
+    <tr><td>5</td><td>Development</td><td><code>certifications</code>, <code>certification_skills</code>, <code>employee_certifications</code>, <code>training_courses</code>, <code>course_skills</code>, <code>employee_courses</code>, <code>development_plans</code>, <code>development_goals</code>, <code>feedback_sessions</code>, <code>peer_reviews</code>, <code>peer_review_skills</code></td><td>Development and validation evidence</td></tr>
+    <tr><td>6</td><td>Demand forecasting</td><td><code>demand_forecasts</code>, <code>forecast_lines</code>, <code>capacity_snapshots</code>, <code>allocations</code></td><td>Demand Forecasting &amp; Capacity Planning</td></tr>
+    <tr><td>7</td><td>Reporting views</td><td><code>v_employee_skill_matrix</code>, <code>v_skill_gap</code>, <code>v_department_capacity</code>, <code>v_opportunity_match</code></td><td>Reports and Dashboards</td></tr>
+  </tbody>
+</table>
+
+<h3>4.1 STAFF-specific additions</h3>
+<ul>
+  <li><strong>Validated self-assessment:</strong> <code>employee_skills</code> and assessment results gain <code>assessor_type</code> (SELF / MANAGER / PEER / SYSTEM), <code>validation_status</code> (PENDING / VALIDATED / REJECTED), <code>validated_by</code>, <code>validated_at</code> and <code>evidence_note</code>.</li>
+  <li><strong>Opportunity Mapping Engine:</strong> <code>opportunities</code> stores internal roles, gigs and projects; <code>opportunity_skill_requirements</code> defines required proficiency; <code>opportunity_matches</code> stores match score, gap count and match status per employee.</li>
+  <li><strong>Demand Forecasting:</strong> <code>demand_forecasts</code> (period, department, horizon), <code>forecast_lines</code> (job title, skill, required headcount / proficiency), <code>capacity_snapshots</code> (current supply), <code>allocations</code> (employee to project/opportunity over time).</li>
+</ul>
+
+<h3>4.2 Hardening applied to the public design</h3>
+<ul>
+  <li><code>BIGINT AUTO_INCREMENT</code> primary keys, InnoDB, <code>utf8mb4</code>.</li>
+  <li>Unique constraints: employee email, <code>source_emp_no</code>, (employee, skill), (employee, assessment), (category, skill name).</li>
+  <li>Foreign keys on every relationship, indexed; explicit <code>ON DELETE</code> behaviour.</li>
+  <li><code>created_at</code> / <code>updated_at</code> on transactional tables.</li>
+  <li>Correct nullability: optional fields no longer forced <code>NOT NULL</code>; status columns typed as enums or constrained <code>VARCHAR</code>.</li>
+  <li>Pagination-friendly indexes on names, emails, department, skill and dates.</li>
+</ul>
+
+<div class="page-break"></div>
+
+<h2>5. Migration plan (Flyway)</h2>
+<p>Schema is versioned with Flyway. The 300,000-record import is deliberately <strong>not</strong> a Flyway migration; it is a one-time data load executed after migrations.</p>
+
+<table>
+  <thead>
+    <tr><th style="width:30%">Migration</th><th style="width:70%">Contents</th></tr>
+  </thead>
+  <tbody>
+    <tr><td><code>V1__core_hr.sql</code></td><td>companies, departments, job_titles, users, roles, user_roles, employees (with <code>first_name</code>, <code>last_name</code>, <code>email</code>, <code>birth_date</code>, <code>gender</code>, <code>source_emp_no</code>, nullable <code>user_id</code>)</td></tr>
+    <tr><td><code>V2__skills_taxonomy.sql</code></td><td>skill_categories, skills, skill_levels, job_requirements</td></tr>
+    <tr><td><code>V3__assessments.sql</code></td><td>assessments, assessment_questions, question_options, skill_assessments, employee_assessments, assessment_responses, validation columns</td></tr>
+    <tr><td><code>V4__matrix_opportunities.sql</code></td><td>employee_skills, projects, project_skills, employee_projects, opportunities, opportunity_skill_requirements, opportunity_matches, skill_gap_analyses</td></tr>
+    <tr><td><code>V5__development.sql</code></td><td>certifications, certification_skills, employee_certifications, training_courses, course_skills, employee_courses, development_plans, development_goals, feedback_sessions, peer_reviews, peer_review_skills</td></tr>
+    <tr><td><code>V6__forecasting.sql</code></td><td>demand_forecasts, forecast_lines, capacity_snapshots, allocations</td></tr>
+    <tr><td><code>V7__views.sql</code></td><td>Dashboard views: skill matrix, skill gaps, department capacity, opportunity matches</td></tr>
+    <tr><td><code>V1000__seed_taxonomy.sql</code></td><td>Seed: 5 skill categories, ~40 skills, 5 proficiency levels, 10 job titles, departments, role requirements</td></tr>
+  </tbody>
+</table>
+
+<h3>5.1 Import files (not Flyway)</h3>
+<ul>
+  <li><code>db/import/01_load_test_db.sql</code> &mdash; creates the staging schema and loads the official MySQL sample database.</li>
+  <li><code>db/import/02_etl_employees.sql</code> &mdash; transforms staging data into <code>staff_db</code>.</li>
+  <li><code>db/import/03_demo_skills.sql</code> &mdash; assigns sample skills to a subset of employees so matrix and dashboards are populated.</li>
+</ul>
+
+<h2>6. Seed data plan</h2>
+<table>
+  <thead>
+    <tr><th style="width:26%">Entity</th><th style="width:18%">Volume</th><th style="width:56%">Content</th></tr>
+  </thead>
+  <tbody>
+    <tr><td>Skill levels</td><td>5</td><td>Beginner, Intermediate, Advanced, Expert, Strategic (numeric <code>score_value</code> 1&ndash;5)</td></tr>
+    <tr><td>Skill categories</td><td>5</td><td>Engineering, Data &amp; Analytics, Cloud &amp; DevOps, Delivery &amp; PM, Human Skills</td></tr>
+    <tr><td>Skills</td><td>~40</td><td>Java, Spring Boot, MySQL, React, Python, SQL, Docker, Kubernetes, AWS, Agile, Communication, etc.</td></tr>
+    <tr><td>Job titles</td><td>10</td><td>Software Engineer, Senior Engineer, Tech Lead, QA Engineer, Data Analyst, DevOps Engineer, Project Manager, HR Specialist, Architect, Director</td></tr>
+    <tr><td>Departments</td><td>5</td><td>Engineering, Data, Cloud Operations, Delivery, People</td></tr>
+    <tr><td>Job requirements</td><td>~30</td><td>Required skill level per job title</td></tr>
+  </tbody>
+</table>
+
+<h2>7. 300,000-employee import plan</h2>
+<p>The official MySQL sample database is imported for realistic scale and pagination testing. It contains approximately 300,000 employees and 2.8 million salary records (about 167 MB).</p>
+
+<table class="flow">
+  <tr>
+    <td><strong>1. Download</strong><br><span class="small">datacharmer/test_db</span></td>
+    <td class="arrow">&rarr;</td>
+    <td><strong>2. Staging schema</strong><br><span class="small">employees_src</span></td>
+    <td class="arrow">&rarr;</td>
+    <td><strong>3. ETL</strong><br><span class="small">map and transform</span></td>
+    <td class="arrow">&rarr;</td>
+    <td><strong>4. staff_db</strong><br><span class="small">app-ready data</span></td>
+  </tr>
+</table>
+
+<h3>7.1 Mapping rules</h3>
+<table>
+  <thead>
+    <tr><th style="width:28%">Source table</th><th style="width:34%">Target</th><th style="width:38%">Rule</th></tr>
+  </thead>
+  <tbody>
+    <tr><td><code>departments</code></td><td><code>departments</code></td><td>Direct mapping, preserving department names.</td></tr>
+    <tr><td><code>titles</code></td><td><code>job_titles</code></td><td>Distinct titles become job titles.</td></tr>
+    <tr><td><code>employees</code></td><td><code>employees</code></td><td>300,000 rows; keep <code>emp_no</code> in <code>source_emp_no</code>; generate <code>email</code> as <code>emp_no@marveltech.example</code>; copy names, birth date, gender, hire date.</td></tr>
+    <tr><td><code>dept_emp</code></td><td><code>employees.department_id</code></td><td>Use the current assignment (<code>to_date = 9999-01-01</code>).</td></tr>
+    <tr><td><code>dept_manager</code></td><td><code>employees.manager_id</code></td><td>Use the current manager of each department.</td></tr>
+    <tr><td><code>salaries</code></td><td><code>salaries</code> (optional)</td><td>2.8 million rows; import only if salary history is required.</td></tr>
+  </tbody>
+</table>
+
+<div class="warning">
+  <strong>Import notes:</strong> imported employees do not receive application accounts, so <code>employees.user_id</code> remains nullable. The import is idempotent: it truncates only its own staging tables and uses <code>INSERT ... ON DUPLICATE KEY UPDATE</code> on <code>source_emp_no</code>. Skill ratings are generated for roughly 1,000 employees to keep the matrix and dashboard queries fast while still demonstrating the product.
+</div>
+
+<h2>8. Application configuration changes</h2>
+<ul>
+  <li><code>pom.xml</code>: add <code>flyway-core</code> and <code>flyway-mysql</code>.</li>
+  <li><code>application.properties</code>: MySQL datasource URL for <code>staff_db</code>, credentials via environment variables, <code>spring.jpa.hibernate.ddl-auto=validate</code>, <code>spring.jpa.open-in-view=false</code>, pagination defaults.</li>
+  <li>Flyway enabled by default; locations <code>classpath:db/migration</code>.</li>
+  <li>Tests: Testcontainers MySQL so migrations and queries run against the real engine.</li>
+</ul>
+
+<h2>9. Phased implementation roadmap</h2>
+<table>
+  <thead>
+    <tr><th style="width:8%">Phase</th><th style="width:42%">Work</th><th style="width:50%">Outcome</th></tr>
+  </thead>
+  <tbody>
+    <tr><td>0</td><td>Flyway setup, V1&ndash;V7 schema, seed taxonomy, 300k import scripts</td><td>Database exists, migrated and populated</td></tr>
+    <tr><td>1</td><td>Employee entity, repository, service, DTOs, paginated CRUD and search</td><td>Employee Master API complete and tested</td></tr>
+    <tr><td>2</td><td>Taxonomy entities and endpoints; employee skills; matrix endpoint</td><td>Skill Taxonomy and Skill Matrix operational</td></tr>
+    <tr><td>3</td><td>Assessments, responses, scoring, manager validation workflow</td><td>Validated Self-Assessment operational</td></tr>
+    <tr><td>4</td><td>Opportunities, requirements, matching algorithm, gap analysis</td><td>Opportunity Mapping Engine operational</td></tr>
+    <tr><td>5</td><td>Forecast and capacity tables, APIs and dashboard views</td><td>Demand Forecasting and Capacity Planning operational</td></tr>
+    <tr><td>6</td><td>Integration tests, API documentation, ERD, README</td><td>Verified, documented backend</td></tr>
+  </tbody>
+</table>
+
+<h2>10. Risks, licensing and data protection</h2>
+<table>
+  <thead>
+    <tr><th style="width:28%">Risk</th><th style="width:36%">Impact</th><th style="width:36%">Mitigation</th></tr>
+  </thead>
+  <tbody>
+    <tr><td>Public schema lacks constraints and indexes</td><td>Slow queries and inconsistent data at 300k scale</td><td>Full hardening in V1&ndash;V7; indexes on all filter and join columns</td></tr>
+    <tr><td>MySQL sample data license</td><td>CC BY-SA 3.0 attribution required on redistribution</td><td>Attribution in README and <code>db/import/NOTICE.md</code></td></tr>
+    <tr><td>OrangeHRM GPL exposure</td><td>Viral licensing if code is reused</td><td>Not used; only evaluated</td></tr>
+    <tr><td>Real employee data in source control</td><td>Privacy and security breach</td><td>Only synthetic sample data; credentials via environment variables; never commit secrets</td></tr>
+    <tr><td>Import volume</td><td>Long-running load, large disk usage</td><td>Load during setup only; optional salary import; staged and idempotent scripts</td></tr>
+  </tbody>
+</table>
+
+<h2>11. Deliverables and next step</h2>
+<ul>
+  <li><code>db/migration/V1&ndash;V7</code> and <code>V1000</code> Flyway migrations.</li>
+  <li><code>db/import/</code> scripts for the 300,000-employee dataset.</li>
+  <li>Updated <code>pom.xml</code> and <code>application.properties</code>.</li>
+  <li>Entity/repository/service/controller layers, phase by phase.</li>
+  <li>ERD, API documentation and README with attribution.</li>
+</ul>
+
+<div class="callout">
+  <strong>Next step:</strong> begin Phase 0 &mdash; create the Flyway migrations, seed taxonomy, and import the 300,000-employee dataset into <code>staff_db</code>.
+</div>
+
+<div class="footer">
+  STAFF Backend &middot; Database Selection &amp; Implementation Plan &middot; 31 October 2026 &middot; Prepared for MarvelTech.<br>
+  Sources are cited for reference and attribution. The schema will be rewritten and hardened for this project rather than copied verbatim.
+</div>
+
+</body>
+</html>
