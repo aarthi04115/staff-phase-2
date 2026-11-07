@@ -228,34 +228,29 @@ export default function OpportunitiesView({ currentUser }) {
                       </td>
                     </tr>
                   ) : (
-                    matches.map((m) => {
-                      const empName = m.employeeName || m.employee_name || `Employee #${m.employeeId || m.employee_id}`;
-                      const score = Math.round(Number(m.matchScore ?? m.match_score ?? 0));
-                      const stat = m.matchStatus || m.match_status || m.status || "SUGGESTED";
-                      return (
-                        <tr key={m.id}>
-                          <td>
-                            <strong>{empName}</strong>
-                          </td>
-                          <td>
-                            <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                              <div className="mini-track">
-                                <div
-                                  className="mini-fill"
-                                  style={{ width: `${Math.min(100, score)}%` }}
-                                />
-                              </div>
-                              <span>{score}%</span>
+                    matches.map((m) => (
+                      <tr key={m.id}>
+                        <td>
+                          <strong>{m.employeeName || `Employee #${m.employeeId}`}</strong>
+                        </td>
+                        <td>
+                          <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                            <div className="mini-track">
+                              <div
+                                className="mini-fill"
+                                style={{ width: `${Math.min(100, m.matchScore || 0)}%` }}
+                              />
                             </div>
-                          </td>
-                          <td>
-                            <span className={`status-pill status-${stat.toLowerCase()}`}>
-                              {stat}
-                            </span>
-                          </td>
-                        </tr>
-                      );
-                    })
+                            <span>{m.matchScore}%</span>
+                          </div>
+                        </td>
+                        <td>
+                          <span className={`status-pill status-${(m.status || "suggested").toLowerCase()}`}>
+                            {m.status || "SUGGESTED"}
+                          </span>
+                        </td>
+                      </tr>
+                    ))
                   )}
                 </tbody>
               </table>
@@ -310,35 +305,12 @@ export default function OpportunitiesView({ currentUser }) {
           {gapResult ? (
             <div style={{ padding: "16px", background: "var(--bg-ivory)", borderRadius: "var(--radius-md)" }}>
               <div style={{ fontWeight: "700", marginBottom: "8px" }}>
-                Analysis for {gapResult.employeeName || "Employee"} → {gapResult.targetJobTitle || "Target Role"}
+                Analysis completed for target title #{gapResult.targetJobTitleId || gapTitleId}
               </div>
-              <p className="secondary-text" style={{ marginBottom: "12px" }}>
-                {gapResult.summary || `${gapResult.gapsCount ?? 0} skill gap(s) identified.`}
+              <p className="secondary-text">
+                Overall fit score: <strong>{gapResult.overallFitScore ?? "—"}%</strong> | Identified gaps:{" "}
+                <strong>{gapResult.gapDetails?.length || 0} skill(s)</strong>
               </p>
-              {gapResult.gaps && gapResult.gaps.length > 0 && (
-                <div className="data-table-wrap">
-                  <table className="data-table">
-                    <thead>
-                      <tr>
-                        <th>Skill</th>
-                        <th>Current Score</th>
-                        <th>Required Score</th>
-                        <th>Gap</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {gapResult.gaps.map((g, idx) => (
-                        <tr key={idx}>
-                          <td><strong>{g.skillName}</strong></td>
-                          <td>{g.currentScore}</td>
-                          <td>{g.requiredScore}</td>
-                          <td><span className="status-pill status-rejected">-{g.gap}</span></td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
             </div>
           ) : (
             <div style={{ padding: "20px", textAlign: "center", color: "var(--text-muted)" }}>

@@ -113,27 +113,22 @@ export default function SkillsView({ currentUser }) {
               </div>
             ) : (
               <div className="chart-container">
-                {summary.map((s, idx) => {
-                  const skillName = s.skill_name || s.skillName || s.name;
-                  const count = s.employee_count ?? s.employeeCount ?? s.count ?? 0;
-                  const avg = Number(s.average_proficiency ?? s.averageProficiency ?? 0);
-                  return (
-                    <div key={idx} className="chart-bar-row">
-                      <div className="chart-bar-labels">
-                        <span>{skillName}</span>
-                        <span>{count} people ({avg.toFixed(1)}/5 avg)</span>
-                      </div>
-                      <div className="chart-track">
-                        <div
-                          className="chart-fill"
-                          style={{
-                            width: `${Math.min(100, Math.max(4, (avg / 5) * 100))}%`,
-                          }}
-                        />
-                      </div>
+                {summary.map((s, idx) => (
+                  <div key={idx} className="chart-bar-row">
+                    <div className="chart-bar-labels">
+                      <span>{s.skillName || s.name}</span>
+                      <span>{s.employeeCount || s.count} people ({s.averageProficiency || 0}/5 avg)</span>
                     </div>
-                  );
-                })}
+                    <div className="chart-track">
+                      <div
+                        className="chart-fill"
+                        style={{
+                          width: `${Math.min(100, ((s.averageProficiency || 1) / 5) * 100)}%`,
+                        }}
+                      />
+                    </div>
+                  </div>
+                ))}
               </div>
             )}
           </div>

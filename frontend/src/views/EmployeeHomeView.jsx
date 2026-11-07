@@ -13,10 +13,13 @@ export default function EmployeeHomeView({ currentUser }) {
   const [roleRequirements, setRoleRequirements] = useState([]);
   const [allEmployees, setAllEmployees] = useState([]);
   const [selectedEmpId, setSelectedEmpId] = useState(null);
+  const [loading, setLoading] = useState(true);
 
   // Modals
   const [isSkillModalOpen, setIsSkillModalOpen] = useState(false);
+  const [editingSkill, setEditingSkill] = useState(null);
   const [isEduModalOpen, setIsEduModalOpen] = useState(false);
+  const [editingEdu, setEditingEdu] = useState(null);
   const [catalogSkills, setCatalogSkills] = useState([]);
   const [catalogLevels, setCatalogLevels] = useState([]);
 
@@ -24,17 +27,16 @@ export default function EmployeeHomeView({ currentUser }) {
   const [skillForm, setSkillForm] = useState({ skillId: "", levelId: "", evidenceNote: "" });
   const [eduForm, setEduForm] = useState({
     degree: "",
-    fieldOfStudy: "",
+    specialization: "",
     institution: "",
-    startYear: 2020,
-    endYear: 2024,
+    graduationYear: "",
   });
 
-  const roles = Array.isArray(currentUser?.roles) ? currentUser.roles : [];
-  const isManager = roles.includes("ROLE_ADMIN") || roles.includes("ROLE_MANAGER");
+  const roles = asList(currentUser?.roles);
+  const isEmployeeOnly = roles.includes("ROLE_EMPLOYEE") && !roles.includes("ROLE_ADMIN") && !roles.includes("ROLE_MANAGER");
 
   useEffect(() => {
-    loadLookups();
+    initView();
   }, [currentUser]);
 
   useEffect(() => {
@@ -43,41 +45,34 @@ export default function EmployeeHomeView({ currentUser }) {
     }
   }, [selectedEmpId]);
 
-  const loadLookups = async () => {
+  const initView = async () => {
     try {
-      const ownEmp = currentUser?.employee;
-      const ownId = ownEmp?.id ? Number(ownEmp.id) : null;
-
-      let list = [];
-      if (isManager) {
-        const empRes = await api("/api/employees?page=0&size=100&sort=lastName,asc").catch(() => null);
-        list = empRes?.content ? empRes.content : asList(empRes);
-        setAllEmployees(list);
-      } else if (ownEmp) {
-        list = [ownEmp];
-        setAllEmployees(list);
-      }
-
-      const [sRes, lRes] = await Promise.all([
-        api("/api/skills").catch(() => []),
-        api("/api/skill-levels").catch(() => []),
+      const [empRes, sRes, lRes] = await Promise.all([
+        api("/api/employees?page=0&size=100&sort=lastName,asc"),
+        api("/api/skills"),
+        api("/api/skill-levels"),
       ]);
-
+      const list = empRes?.content ? empRes.content : asList(empRes);
+      setAllEmployees(list);
       setCatalogSkills(asList(sRes));
       setCatalogLevels(asList(lRes));
 
-      // Set default selected employee: prefer own employee record or first employee in list
-      if (ownId) {
-        setSelectedEmpId(ownId);
+      if (isEmployeeOnly && currentUser?.employee?.id) {
+        setSelectedEmpId(currentUser.employee.id);
       } else if (list.length > 0) {
+        // Default to first employee in directory
         setSelectedEmpId(list[0].id);
+      } else {
+        setLoading(false);
       }
     } catch (err) {
       console.error(err);
+      setLoading(false);
     }
   };
 
   const loadEmployeeDashboard = async (id) => {
+    setLoading(true);
     try {
       const person = await api(`/api/employees/${id}`);
       setProfile(person);
@@ -97,10 +92,68 @@ export default function EmployeeHomeView({ currentUser }) {
       if (rRes.status === "fulfilled") setRoleRequirements(asList(rRes.value));
     } catch (err) {
       showToast(err.message, "error");
+    } finally {
+      setLoading(false);
     }
   };
 
-  const handleAddSkillEvidence = async () => {
+  // Skill evidence grouped by skillId with highest score
+  const groupedSkills = React.useMemo(() => {
+    const map = new Map();
+    skills.forEach((item) => {
+      const key = String(item.skillId);
+      const existing = map.get(key) || { ...item, records: [] };
+      existing.records.push(item);
+      if (Number(item.scoreValue || 0) > Number(existing.scoreValue || 0)) {
+        existing.scoreValue = item.scoreValue;
+        existing.levelName = item.levelName;
+      }
+      if (item.validationStatus === "VALIDATED") existing.validationStatus = "VALIDATED";
+      else if (!existing.validationStatus || existing.validationStatus === "REJECTED") {
+        existing.validationStatus = item.validationStatus;
+      }
+      map.set(key, existing);
+    });
+    return Array.from(map.values()).sort((a, b) => String(a.skillName).localeCompare(String(b.skillName)));
+  }, [skills]);
+
+  // Role gap calculations
+  const { gapCount, focusList } = React.useMemo(() => {
+    const validated = new Map();
+    skills.filter((s) => s.validationStatus === "VALIDATED").forEach((s) => {
+      const current = validated.get(String(s.skillId)) || 0;
+      validated.set(String(s.skillId), Math.max(current, Number(s.scoreValue || 0)));
+    });
+
+    let gaps = 0;
+    const list = roleRequirements.map((req) => {
+      const current = validated.get(String(req.skillId)) || 0;
+      const target = Number(req.requiredLevelScore || req.requiredLevel || 1);
+      const gap = Math.max(0, target - current);
+      if (gap > 0) gaps += 1;
+      return { ...req, current, target, gap };
+    });
+    return { gapCount: gaps, focusList: list };
+  }, [skills, roleRequirements]);
+
+  const uniqueSkillCount = new Set(skills.map((s) => String(s.skillId))).size;
+  const pendingAssessmentsCount = assessments.filter((a) => a.status !== "COMPLETED").length;
+
+  const handleOpenSkillModal = (existing = null) => {
+    setEditingSkill(existing);
+    if (existing) {
+      setSkillForm({
+        skillId: String(existing.skillId),
+        levelId: String(existing.levelId || ""),
+        evidenceNote: existing.evidenceNote || "",
+      });
+    } else {
+      setSkillForm({ skillId: "", levelId: "", evidenceNote: "" });
+    }
+    setIsSkillModalOpen(true);
+  };
+
+  const handleSaveSkillEvidence = async () => {
     if (!selectedEmpId || !skillForm.skillId || !skillForm.levelId) return;
     try {
       await api(`/api/employees/${selectedEmpId}/skills`, {
@@ -108,10 +161,10 @@ export default function EmployeeHomeView({ currentUser }) {
         body: {
           skillId: Number(skillForm.skillId),
           levelId: Number(skillForm.levelId),
-          evidenceNote: skillForm.evidenceNote || null,
+          evidenceNote: skillForm.evidenceNote.trim() || null,
         },
       });
-      showToast("Skill evidence submitted for validation.");
+      showToast("Skill evidence saved for review.");
       setIsSkillModalOpen(false);
       loadEmployeeDashboard(selectedEmpId);
     } catch (err) {
@@ -119,20 +172,38 @@ export default function EmployeeHomeView({ currentUser }) {
     }
   };
 
-  const handleAddEducation = async () => {
-    if (!selectedEmpId || !eduForm.degree) return;
-    try {
-      await api(`/api/employees/${selectedEmpId}/education`, {
-        method: "POST",
-        body: {
-          degree: eduForm.degree,
-          fieldOfStudy: eduForm.fieldOfStudy,
-          institution: eduForm.institution,
-          startYear: Number(eduForm.startYear),
-          endYear: Number(eduForm.endYear),
-        },
+  const handleOpenEduModal = (existing = null) => {
+    setEditingEdu(existing);
+    if (existing) {
+      setEduForm({
+        degree: existing.degree || "",
+        specialization: existing.specialization || "",
+        institution: existing.institution || "",
+        graduationYear: existing.graduationYear != null ? String(existing.graduationYear) : "",
       });
-      showToast("Education record added.");
+    } else {
+      setEduForm({ degree: "", specialization: "", institution: "", graduationYear: "" });
+    }
+    setIsEduModalOpen(true);
+  };
+
+  const handleSaveEducation = async () => {
+    if (!selectedEmpId || !eduForm.degree || !eduForm.institution) return;
+    try {
+      const payload = {
+        degree: eduForm.degree.trim(),
+        specialization: eduForm.specialization.trim() || null,
+        institution: eduForm.institution.trim(),
+        graduationYear: eduForm.graduationYear ? Number(eduForm.graduationYear) : null,
+      };
+      const url = `/api/employees/${selectedEmpId}/education`;
+      if (editingEdu) {
+        await api(`${url}/${editingEdu.id}`, { method: "PUT", body: payload });
+        showToast("Education record updated.");
+      } else {
+        await api(url, { method: "POST", body: payload });
+        showToast("Education record added.");
+      }
       setIsEduModalOpen(false);
       loadEmployeeDashboard(selectedEmpId);
     } catch (err) {
@@ -140,31 +211,49 @@ export default function EmployeeHomeView({ currentUser }) {
     }
   };
 
+  const handleDeleteEducation = async (eduId) => {
+    if (!window.confirm("Delete this education record from your profile?")) return;
+    try {
+      await api(`/api/employees/${selectedEmpId}/education/${eduId}`, { method: "DELETE" });
+      showToast("Education record deleted.");
+      loadEmployeeDashboard(selectedEmpId);
+    } catch (err) {
+      showToast(err.message, "error");
+    }
+  };
+
+  const numberFormat = new Intl.NumberFormat();
+
   return (
-    <div>
-      <div className="section-header" style={{ marginTop: 0 }}>
+    <div className="page-view" id="view-employee-home">
+      <div className="view-heading employee-heading">
         <div>
-          <div className="eyebrow">
+          <div className="eyebrow employee-eyebrow">
             <span className="eyebrow-mark" />
             EMPLOYEE SELF SERVICE
           </div>
-          <h2>My dashboard</h2>
-          <p>Keep your profile, skills, assessments, and project commitments in view.</p>
+          <h1 id="employeeGreeting">
+            {isEmployeeOnly
+              ? `Welcome back, ${profile?.firstName || "there"}`
+              : "Employee dashboard preview"}
+          </h1>
+          <p>Keep your profile, skills, assessments and project commitments in view.</p>
         </div>
 
-        {isManager && (
-          <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-            <span className="secondary-text" style={{ fontWeight: 600 }}>
-              Preview employee:
-            </span>
+        {!isEmployeeOnly && (
+          <div className="reviewer-box employee-preview" id="employeePreviewWrap">
+            <label htmlFor="employeePreview">Preview employee</label>
             <select
-              className="control-select"
+              className="control"
+              id="employeePreview"
+              aria-label="Preview employee dashboard"
               value={selectedEmpId || ""}
-              onChange={(e) => setSelectedEmpId(e.target.value)}
+              onChange={(e) => setSelectedEmpId(Number(e.target.value))}
             >
-              {allEmployees.map((e) => (
-                <option key={e.id} value={e.id}>
-                  {e.firstName} {e.lastName} ({e.email})
+              <option value="">Choose an employee</option>
+              {allEmployees.map((emp) => (
+                <option key={emp.id} value={emp.id}>
+                  {emp.firstName} {emp.lastName} · #{emp.id}
                 </option>
               ))}
             </select>
@@ -172,89 +261,78 @@ export default function EmployeeHomeView({ currentUser }) {
         )}
       </div>
 
-      {/* Profile banner */}
-      <section className="hero-banner" style={{ marginBottom: "20px" }}>
-        <div style={{ display: "flex", alignItems: "center", gap: "20px" }}>
-          <div
-            className="avatar"
-            style={{ width: "64px", height: "64px", fontSize: "22px", borderRadius: "var(--radius-md)" }}
-          >
-            {profile ? `${profile.firstName?.[0] || ""}${profile.lastName?.[0] || ""}` : "?"}
+      <section className="employee-hero" aria-label="Employee profile">
+        <div className="employee-identity">
+          <div className="employee-avatar" id="employeeAvatar">
+            {profile ? `${profile.firstName?.[0] || ""}${profile.lastName?.[0] || ""}`.toUpperCase() : "—"}
           </div>
-          <div>
-            <span className="status-pill status-active" style={{ marginBottom: "6px" }}>
-              {profile?.employmentStatus || profile?.status || "ACTIVE"}
+          <div className="employee-identity-copy">
+            <span
+              className={`employee-status status-${String(profile?.employmentStatus || "unknown").toLowerCase()}`}
+              id="employeeStatus"
+            >
+              {profile ? String(profile.employmentStatus || "ACTIVE").replace(/_/g, " ") : "Loading profile"}
             </span>
-            <h1 style={{ fontSize: "22px", fontWeight: "800", color: "var(--text-charcoal)" }}>
-              {profile ? `${profile.firstName} ${profile.lastName}` : "Loading…"}
-            </h1>
-            <p className="secondary-text" style={{ fontSize: "13px" }}>
-              {profile?.jobTitle || profile?.jobTitleName || "Role Unassigned"} · {profile?.departmentName || "General Dept"}
+            <h2 id="employeeName">
+              {profile ? `${profile.firstName} ${profile.lastName}` : "Choose an employee"}
+            </h2>
+            <p>
+              <span id="employeeJobTitle">{profile?.jobTitle || "Role not set"}</span>
+              <span className="employee-divider">·</span>
+              <span id="employeeDepartment">{profile?.departmentName || "No department"}</span>
             </p>
           </div>
         </div>
-
-        <div style={{ display: "flex", gap: "24px" }}>
+        <div className="employee-profile-meta">
           <div>
-            <div className="secondary-text">WORK EMAIL</div>
-            <strong>{profile?.email || "—"}</strong>
+            <span>REPORTS TO</span>
+            <strong id="employeeManager">{profile?.managerName || "Not assigned"}</strong>
           </div>
           <div>
-            <div className="secondary-text">HIRE DATE</div>
-            <strong>{formatDate(profile?.hireDate)}</strong>
+            <span>START DATE</span>
+            <strong id="employeeHireDate">{formatDate(profile?.hireDate)}</strong>
+          </div>
+          <div>
+            <span>WORK EMAIL</span>
+            <strong id="employeeEmail">{profile?.email || "—"}</strong>
           </div>
         </div>
       </section>
 
-      {/* Mini KPIs */}
-      <div className="kpi-grid" style={{ marginBottom: "24px" }}>
-        <div className="kpi-card">
-          <div className="kpi-card-head">
-            <span className="kpi-label">My Skills</span>
-            <div className="kpi-icon-wrap">✳</div>
-          </div>
-          <div className="kpi-value">{skills.length}</div>
-          <div className="kpi-note">Reported competencies</div>
-        </div>
-
-        <div className="kpi-card">
-          <div className="kpi-card-head">
-            <span className="kpi-label">Assessments</span>
-            <div className="kpi-icon-wrap highlight">✓</div>
-          </div>
-          <div className="kpi-value">{assessments.length}</div>
-          <div className="kpi-note">Assigned &amp; completed</div>
-        </div>
-
-        <div className="kpi-card">
-          <div className="kpi-card-head">
-            <span className="kpi-label">Projects</span>
-            <div className="kpi-icon-wrap">▦</div>
-          </div>
-          <div className="kpi-value">{projects.length}</div>
-          <div className="kpi-note">Active project teams</div>
-        </div>
-
-        <div className="kpi-card">
-          <div className="kpi-card-head">
-            <span className="kpi-label">Role Targets</span>
-            <div className="kpi-icon-wrap highlight">🎯</div>
-          </div>
-          <div className="kpi-value">{roleRequirements.length}</div>
-          <div className="kpi-note">Expected role skills</div>
-        </div>
+      <div className="employee-metrics" id="employeeMetrics" aria-live="polite">
+        <article className="mini-stat">
+          <div className="mini-stat-label">My skills</div>
+          <div className="mini-stat-value">{numberFormat.format(uniqueSkillCount)}</div>
+        </article>
+        <article className="mini-stat">
+          <div className="mini-stat-label">Assessments to complete</div>
+          <div className="mini-stat-value">{numberFormat.format(pendingAssessmentsCount)}</div>
+        </article>
+        <article className="mini-stat">
+          <div className="mini-stat-label">Project commitments</div>
+          <div className="mini-stat-value">{numberFormat.format(projects.length)}</div>
+        </article>
+        <article className="mini-stat">
+          <div className="mini-stat-label">Role skill focus</div>
+          <div className="mini-stat-value">{numberFormat.format(gapCount)}</div>
+        </article>
       </div>
 
-      {/* Skills & Assessments & Education */}
-      <div className="grid-three">
-        <div className="data-card">
+      <div className="grid-three employee-panels">
+        {/* My skills */}
+        <article className="data-card">
           <div className="data-card-head">
             <div>
               <h2>My skills</h2>
-              <p>Self-reported evidence &amp; validation</p>
+              <p>Self-reported evidence and manager validation</p>
             </div>
-            <button className="btn btn-small btn-primary" onClick={() => setIsSkillModalOpen(true)}>
-              ＋ Evidence
+            <button
+              className="btn btn-small btn-primary"
+              id="employeeAddSkill"
+              type="button"
+              onClick={() => handleOpenSkillModal()}
+            >
+              ＋ Add evidence
             </button>
           </div>
           <div className="data-card-body flush">
@@ -263,46 +341,62 @@ export default function EmployeeHomeView({ currentUser }) {
                 <thead>
                   <tr>
                     <th>Skill</th>
-                    <th>Level</th>
-                    <th>Status</th>
+                    <th>Proficiency</th>
+                    <th>Review</th>
+                    <th></th>
                   </tr>
                 </thead>
-                <tbody>
-                  {skills.length === 0 ? (
+                <tbody id="employeeSkillRows">
+                  {groupedSkills.length === 0 ? (
                     <tr>
-                      <td colSpan="3" style={{ textAlign: "center", padding: "20px" }}>
-                        No skills reported yet.
+                      <td className="empty-cell" colSpan="4">
+                        No skill evidence yet. Add a skill to start building your profile.
                       </td>
                     </tr>
                   ) : (
-                    skills.map((s, idx) => {
-                      const stat = s.validationStatus || s.reviewStatus || "PENDING";
-                      return (
-                        <tr key={idx}>
-                          <td><strong>{s.skillName}</strong></td>
-                          <td>{s.levelName || `L${s.proficiencyLevel || s.scoreValue || 1}`}</td>
-                          <td>
-                            <span className={`status-pill status-${stat.toLowerCase()}`}>
-                              {stat}
-                            </span>
-                          </td>
-                        </tr>
-                      );
-                    })
+                    groupedSkills.map((item, idx) => (
+                      <tr key={idx}>
+                        <td>
+                          <span className="cell-primary">{item.skillName}</span>
+                          <span className="secondary">{item.categoryName}</span>
+                        </td>
+                        <td className="employee-skill-level">
+                          <strong>{item.levelName || "Not rated"}</strong>
+                          <span className="secondary">{item.scoreValue || 0}/5</span>
+                        </td>
+                        <td>
+                          <span className={`status-pill status-${String(item.validationStatus || "pending").toLowerCase()}`}>
+                            {item.validationStatus || "PENDING"}
+                          </span>
+                        </td>
+                        <td className="table-actions">
+                          <button
+                            className="btn btn-small"
+                            type="button"
+                            onClick={() => handleOpenSkillModal(item)}
+                          >
+                            Update
+                          </button>
+                        </td>
+                      </tr>
+                    ))
                   )}
                 </tbody>
               </table>
             </div>
           </div>
-        </div>
+        </article>
 
-        <div className="data-card">
+        {/* My assessments */}
+        <article className="data-card">
           <div className="data-card-head">
             <div>
               <h2>My assessments</h2>
-              <p>Assigned quizzes &amp; evaluations</p>
+              <p>Assigned assessments and completed results</p>
             </div>
-            <span className="panel-badge">{assessments.length}</span>
+            <span className="panel-badge" id="employeeAssessmentCount">
+              {numberFormat.format(assessments.length)} ASSIGNED
+            </span>
           </div>
           <div className="data-card-body flush">
             <div className="data-table-wrap">
@@ -312,25 +406,42 @@ export default function EmployeeHomeView({ currentUser }) {
                     <th>Assessment</th>
                     <th>Status</th>
                     <th>Score</th>
+                    <th></th>
                   </tr>
                 </thead>
-                <tbody>
+                <tbody id="employeeAssessmentRows">
                   {assessments.length === 0 ? (
                     <tr>
-                      <td colSpan="3" style={{ textAlign: "center", padding: "20px" }}>
-                        No assessments assigned.
+                      <td className="empty-cell" colSpan="4">
+                        No assessments have been assigned to you.
                       </td>
                     </tr>
                   ) : (
-                    assessments.map((a, idx) => (
+                    assessments.map((item, idx) => (
                       <tr key={idx}>
-                        <td>{a.assessmentTitle || `Test #${a.assessmentId}`}</td>
                         <td>
-                          <span className={`status-pill status-${(a.status || "pending").toLowerCase()}`}>
-                            {a.status}
+                          <span className="cell-primary">{item.assessmentTitle}</span>
+                          {item.assignedDate && (
+                            <span className="secondary">Assigned {formatDate(item.assignedDate)}</span>
+                          )}
+                        </td>
+                        <td>
+                          <span className={`status-pill status-${String(item.status || "pending").toLowerCase()}`}>
+                            {item.status}
                           </span>
                         </td>
-                        <td>{a.score != null ? `${a.score}%` : "—"}</td>
+                        <td>{item.score == null ? "—" : `${Number(item.score).toFixed(1)}%`}</td>
+                        <td className="table-actions">
+                          {item.status !== "COMPLETED" ? (
+                            <button className="btn btn-small btn-primary" type="button">
+                              Start
+                            </button>
+                          ) : (
+                            <span className="status-pill status-validated">
+                              {item.validationStatus || "Validated"}
+                            </span>
+                          )}
+                        </td>
                       </tr>
                     ))
                   )}
@@ -338,43 +449,77 @@ export default function EmployeeHomeView({ currentUser }) {
               </table>
             </div>
           </div>
-        </div>
+        </article>
 
-        <div className="data-card">
+        {/* My education */}
+        <article className="data-card">
           <div className="data-card-head">
             <div>
               <h2>My education</h2>
-              <p>Qualifications &amp; degrees</p>
+              <p>Degrees and qualifications on your profile</p>
             </div>
-            <button className="btn btn-small btn-primary" onClick={() => setIsEduModalOpen(true)}>
-              ＋ Education
+            <button
+              className="btn btn-small btn-primary"
+              id="employeeAddEducation"
+              type="button"
+              onClick={() => handleOpenEduModal()}
+            >
+              ＋ Add education
             </button>
           </div>
           <div className="data-card-body">
-            {education.length === 0 ? (
-              <div style={{ textAlign: "center", color: "var(--text-muted)", padding: "16px" }}>
-                No education history listed.
-              </div>
-            ) : (
-              education.map((e, idx) => (
-                <div key={idx} style={{ marginBottom: "12px", borderBottom: "1px solid var(--line-light)", paddingBottom: "8px" }}>
-                  <strong>{e.degree} in {e.fieldOfStudy}</strong>
-                  <div className="secondary-text">{e.institution} ({e.startYear} – {e.endYear})</div>
+            <div className="employee-education-list" id="employeeEducationRows">
+              {education.length === 0 ? (
+                <div className="empty-state">
+                  No qualifications added yet. Add each degree or qualification to your profile.
                 </div>
-              ))
-            )}
+              ) : (
+                education.map((item) => (
+                  <div key={item.id} className="employee-education-item">
+                    <div className="employee-education-copy">
+                      <strong>{item.degree || "Qualification"}</strong>
+                      <span>{[item.institution, item.specialization].filter(Boolean).join(" · ")}</span>
+                    </div>
+                    <div className="employee-education-meta">
+                      {item.graduationYear && (
+                        <span className="employee-education-year">GRAD {item.graduationYear}</span>
+                      )}
+                      <div className="employee-education-actions">
+                        <button
+                          className="btn btn-small"
+                          type="button"
+                          onClick={() => handleOpenEduModal(item)}
+                        >
+                          Edit
+                        </button>
+                        <button
+                          className="btn btn-small btn-danger"
+                          type="button"
+                          onClick={() => handleDeleteEducation(item.id)}
+                        >
+                          Delete
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
           </div>
-        </div>
+        </article>
       </div>
 
-      {/* Projects and Role Growth */}
-      <div className="grid-two" style={{ marginTop: "20px" }}>
-        <div className="data-card">
+      <div className="grid-two employee-panels">
+        {/* Project commitments */}
+        <article className="data-card">
           <div className="data-card-head">
             <div>
-              <h2>Project commitments</h2>
-              <p>Current team assignments</p>
+              <h2>My project commitments</h2>
+              <p>Current project allocations and roles</p>
             </div>
+            <span className="panel-badge" id="employeeProjectCount">
+              {numberFormat.format(projects.length)} PROJECTS
+            </span>
           </div>
           <div className="data-card-body flush">
             <div className="data-table-wrap">
@@ -384,21 +529,34 @@ export default function EmployeeHomeView({ currentUser }) {
                     <th>Project</th>
                     <th>Role</th>
                     <th>Allocation</th>
+                    <th>Dates</th>
                   </tr>
                 </thead>
-                <tbody>
+                <tbody id="employeeProjectRows">
                   {projects.length === 0 ? (
                     <tr>
-                      <td colSpan="3" style={{ textAlign: "center", padding: "24px" }}>
-                        No project commitments assigned.
+                      <td className="empty-cell" colSpan="4">
+                        You are not assigned to a project yet.
                       </td>
                     </tr>
                   ) : (
-                    projects.map((p, idx) => (
+                    projects.map((item, idx) => (
                       <tr key={idx}>
-                        <td><strong>{p.projectName}</strong></td>
-                        <td>{p.roleDescription || "Contributor"}</td>
-                        <td>{p.allocationPercent}%</td>
+                        <td>
+                          <span className="cell-primary">{item.projectName}</span>
+                          <span className="secondary">{item.departmentName || item.projectStatus}</span>
+                        </td>
+                        <td>
+                          <span className="cell-primary">{item.roleDescription || "Project contributor"}</span>
+                          <span className="secondary">{item.projectStatus?.replace(/_/g, " ")}</span>
+                        </td>
+                        <td>{item.allocationPercent == null ? "—" : `${Number(item.allocationPercent)}%`}</td>
+                        <td>
+                          <span className="cell-primary">{formatDate(item.startDate)}</span>
+                          <span className="secondary">
+                            {item.endDate ? `Through ${formatDate(item.endDate)}` : "No end date"}
+                          </span>
+                        </td>
                       </tr>
                     ))
                   )}
@@ -406,60 +564,56 @@ export default function EmployeeHomeView({ currentUser }) {
               </table>
             </div>
           </div>
-        </div>
+        </article>
 
-        <div className="data-card">
-          <div className="data-card-head">
+        {/* Role skill focus */}
+        <article className="panel">
+          <div className="panel-head">
             <div>
-              <h2>Growth in current role</h2>
-              <p>Compare validated skills with role requirements</p>
+              <h3 className="panel-title">Role skill focus</h3>
+              <p className="panel-subtitle">Current proficiency against expectations for your role</p>
             </div>
-            <span className="panel-badge">ROLE FIT</span>
+            <span className="panel-badge">EXPECTATIONS</span>
           </div>
-          <div className="data-card-body">
-            {roleRequirements.length === 0 ? (
-              <div style={{ textAlign: "center", color: "var(--text-muted)", padding: "24px" }}>
-                No requirements defined for this employee's current job role.
-              </div>
+          <div className="chart" id="employeeRoleFocus">
+            {focusList.length === 0 ? (
+              <div className="empty">No role requirements defined for this job title.</div>
             ) : (
-              <div className="chart-container">
-                {roleRequirements.map((r, idx) => {
-                  const matchingSkill = skills.find((s) => s.skillId === r.skillId);
-                  const met = matchingSkill && matchingSkill.proficiencyLevel >= r.requiredLevelId;
-                  return (
-                    <div key={idx} className="chart-bar-row">
-                      <div className="chart-bar-labels">
-                        <span>{r.skillName} (Required: L{r.requiredLevelId})</span>
-                        <span style={{ color: met ? "#217346" : "#a62828", fontWeight: 700 }}>
-                          {matchingSkill ? `Current: L${matchingSkill.proficiencyLevel}` : "Missing"}
-                        </span>
-                      </div>
-                      <div className="chart-track">
-                        <div
-                          className="chart-fill"
-                          style={{
-                            width: matchingSkill ? `${(matchingSkill.proficiencyLevel / 5) * 100}%` : "0%",
-                            background: met ? "var(--purple-primary)" : "var(--yellow-mustard)",
-                          }}
-                        />
-                      </div>
+              focusList.map((req, idx) => {
+                const met = req.gap === 0;
+                return (
+                  <div key={idx} className="chart-row">
+                    <div className="chart-label-row">
+                      <span className="chart-label">{req.skillName}</span>
+                      <span className="chart-value">
+                        {req.current > 0 ? `L${req.current}` : "No evidence"} / L{req.target}
+                      </span>
                     </div>
-                  );
-                })}
-              </div>
+                    <div className="bar-track">
+                      <div
+                        className={`bar-fill ${met ? "match" : ""}`}
+                        style={{ width: `${Math.min(100, (req.current / req.target) * 100)}%` }}
+                      />
+                    </div>
+                    <div className="chart-meta">
+                      <span>{met ? "Requirement met" : `Gap of ${req.gap} level(s)`}</span>
+                    </div>
+                  </div>
+                );
+              })
             )}
           </div>
-        </div>
+        </article>
       </div>
 
-      {/* Add Skill Modal */}
+      {/* Add/Edit Skill Modal */}
       <Modal
         isOpen={isSkillModalOpen}
-        title="Add Skill Evidence"
-        subtitle="Self-report proficiency for manager validation"
+        title="Record skill evidence"
+        subtitle={`Add or update the SELF-assessed evidence for employee #${selectedEmpId}.`}
         onClose={() => setIsSkillModalOpen(false)}
-        onSubmit={handleAddSkillEvidence}
-        submitLabel="Submit evidence"
+        onSubmit={handleSaveSkillEvidence}
+        submitLabel="Save evidence"
       >
         <div className="form-field">
           <label className="form-label">Skill *</label>
@@ -478,7 +632,7 @@ export default function EmployeeHomeView({ currentUser }) {
           </select>
         </div>
         <div className="form-field">
-          <label className="form-label">Proficiency Level *</label>
+          <label className="form-label">Proficiency level *</label>
           <select
             className="form-select"
             required
@@ -494,10 +648,11 @@ export default function EmployeeHomeView({ currentUser }) {
           </select>
         </div>
         <div className="form-field">
-          <label className="form-label">Evidence Note</label>
+          <label className="form-label">Evidence note</label>
           <textarea
             className="form-textarea"
             rows="3"
+            maxLength={1000}
             placeholder="Describe projects, achievements or evidence..."
             value={skillForm.evidenceNote}
             onChange={(e) => setSkillForm({ ...skillForm, evidenceNote: e.target.value })}
@@ -505,62 +660,58 @@ export default function EmployeeHomeView({ currentUser }) {
         </div>
       </Modal>
 
-      {/* Add Education Modal */}
+      {/* Add/Edit Education Modal */}
       <Modal
         isOpen={isEduModalOpen}
-        title="Add Education Qualification"
-        subtitle="Record degrees and certifications"
+        title={editingEdu ? "Update education" : "Add education"}
+        subtitle="Keep each degree or qualification as its own record on your employee profile."
         onClose={() => setIsEduModalOpen(false)}
-        onSubmit={handleAddEducation}
-        submitLabel="Save education"
+        onSubmit={handleSaveEducation}
+        submitLabel={editingEdu ? "Save education" : "Add education"}
       >
         <div className="form-field">
-          <label className="form-label">Degree *</label>
+          <label className="form-label">Degree or qualification *</label>
           <input
             className="form-input"
             required
+            maxLength={150}
             placeholder="e.g. Bachelor of Science"
             value={eduForm.degree}
             onChange={(e) => setEduForm({ ...eduForm, degree: e.target.value })}
           />
         </div>
         <div className="form-field">
-          <label className="form-label">Field of Study</label>
+          <label className="form-label">Specialization</label>
           <input
             className="form-input"
+            maxLength={150}
             placeholder="e.g. Computer Science"
-            value={eduForm.fieldOfStudy}
-            onChange={(e) => setEduForm({ ...eduForm, fieldOfStudy: e.target.value })}
+            value={eduForm.specialization}
+            onChange={(e) => setEduForm({ ...eduForm, specialization: e.target.value })}
           />
         </div>
         <div className="form-field">
-          <label className="form-label">Institution</label>
+          <label className="form-label">Institution *</label>
           <input
             className="form-input"
+            required
+            maxLength={200}
             placeholder="e.g. Stanford University"
             value={eduForm.institution}
             onChange={(e) => setEduForm({ ...eduForm, institution: e.target.value })}
           />
         </div>
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
-          <div className="form-field">
-            <label className="form-label">Start Year</label>
-            <input
-              className="form-input"
-              type="number"
-              value={eduForm.startYear}
-              onChange={(e) => setEduForm({ ...eduForm, startYear: e.target.value })}
-            />
-          </div>
-          <div className="form-field">
-            <label className="form-label">End Year</label>
-            <input
-              className="form-input"
-              type="number"
-              value={eduForm.endYear}
-              onChange={(e) => setEduForm({ ...eduForm, endYear: e.target.value })}
-            />
-          </div>
+        <div className="form-field">
+          <label className="form-label">Graduation year</label>
+          <input
+            className="form-input"
+            type="number"
+            min="1900"
+            max="2200"
+            placeholder="e.g. 2022"
+            value={eduForm.graduationYear}
+            onChange={(e) => setEduForm({ ...eduForm, graduationYear: e.target.value })}
+          />
         </div>
       </Modal>
     </div>

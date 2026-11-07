@@ -3,7 +3,7 @@ import Sidebar from "./components/Sidebar";
 import TopNavigation from "./components/TopNavigation";
 import ChatWidget from "./components/ChatWidget";
 import { ToastProvider, useToast } from "./context/ToastContext";
-import { api, setApiCredentials } from "./services/api";
+import { api } from "./services/api";
 
 import OverviewView from "./views/OverviewView";
 import PeopleView from "./views/PeopleView";
@@ -70,26 +70,6 @@ function MainApp() {
     showToast("Dashboard data refreshed.");
   };
 
-  const handleSwitchUser = async (username) => {
-    setApiCredentials(username, username);
-    try {
-      const user = await api("/api/me");
-      setCurrentUser(user);
-      setConnectionStatus(true);
-      setLastUpdated(`Connected as ${user.username || username}`);
-      const roles = Array.isArray(user.roles) ? user.roles : [];
-      const employeeOnly = roles.includes("ROLE_EMPLOYEE") && !roles.includes("ROLE_ADMIN") && !roles.includes("ROLE_MANAGER");
-      if (employeeOnly) {
-        setCurrentView("employee-home");
-        window.location.hash = "employee-home";
-      }
-      setRefreshKey((k) => k + 1);
-      showToast(`Switched account to ${username}.`);
-    } catch (err) {
-      showToast(`Failed to switch user: ${err.message}`, "error");
-    }
-  };
-
   const handlePrimaryAction = () => {
     setCurrentView("people");
     window.location.hash = "people";
@@ -109,8 +89,6 @@ function MainApp() {
           viewTitles={VIEW_TITLES}
           connectionStatus={connectionStatus}
           lastUpdated={lastUpdated}
-          currentUser={currentUser}
-          onSwitchUser={handleSwitchUser}
           onRefresh={handleRefresh}
           onPrimaryAction={handlePrimaryAction}
         />

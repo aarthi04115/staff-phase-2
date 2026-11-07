@@ -5,8 +5,6 @@ export default function TopNavigation({
   viewTitles,
   connectionStatus,
   lastUpdated,
-  currentUser,
-  onSwitchUser,
   onRefresh,
   onPrimaryAction,
 }) {
@@ -21,20 +19,6 @@ export default function TopNavigation({
           <span className={`live-dot ${connectionStatus ? "" : "offline"}`} />
           <span>{connectionStatus ? lastUpdated || "Connected to STAFF" : "Connecting to STAFF…"}</span>
         </div>
-
-        {onSwitchUser && (
-          <select
-            className="control-select"
-            style={{ fontSize: "12px", padding: "4px 8px" }}
-            value={currentUser?.username || "admin"}
-            onChange={(e) => onSwitchUser(e.target.value)}
-            title="Switch demo account"
-          >
-            <option value="admin">User: admin (ADMIN)</option>
-            <option value="manager">User: manager (MANAGER)</option>
-            <option value="employee">User: employee (EMPLOYEE)</option>
-          </select>
-        )}
 
         <a className="btn btn-small" href="/api/dashboard/report.pdf" download>
           Download report

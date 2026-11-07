@@ -1,6 +1,16 @@
 import React, { useState, useEffect } from "react";
 import { api, asList } from "../services/api";
 
+const KPI_CONFIGS = [
+  { label: "Employees", key: "employees", note: "People in the workforce", tag: "PEOPLE", tone: "blue", icon: "◎" },
+  { label: "Departments", key: "departments", note: "Teams across the organization", tag: "TEAMS", tone: "teal", icon: "▦" },
+  { label: "Skills", key: "skills", note: "In the capability taxonomy", tag: "CAPABILITY", tone: "violet", icon: "✳" },
+  { label: "Open opportunities", key: "openOpportunities", note: "Roles ready for matching", tag: "MOBILITY", tone: "amber", icon: "↗" },
+  { label: "Pending skill reviews", key: "pendingSkillValidations", note: "Evidence awaiting review", tag: "REVIEW", tone: "rose", icon: "✓" },
+  { label: "Assessment reviews", key: "pendingAssessmentValidations", note: "Completed results to validate", tag: "LEARNING", tone: "sky", icon: "◷" },
+  { label: "Forecasts", key: "forecasts", note: "Demand planning scenarios", tag: "PLANNING", tone: "green", icon: "⌁" },
+];
+
 export default function OverviewView({ onNavigate, onAddEmployee }) {
   const [summary, setSummary] = useState(null);
   const [skills, setSkills] = useState([]);
@@ -36,35 +46,38 @@ export default function OverviewView({ onNavigate, onAddEmployee }) {
     }
   };
 
+  const numberFormat = new Intl.NumberFormat();
+  const maxCapacity = Math.max(1, ...capacity.map((c) => Number(c.avg_utilization_percent ?? c.utilizationPercent ?? 0)));
+
   return (
-    <div>
-      <section className="hero-banner">
-        <div className="hero-content">
+    <div className="page-view" id="view-overview">
+      <section className="hero" aria-labelledby="pageTitle">
+        <div className="hero-copy">
           <div className="eyebrow">
             <span className="eyebrow-mark" />
             WORKFORCE INTELLIGENCE
           </div>
-          <h1 className="hero-title">
+          <h1 id="pageTitle">
             People, skills and opportunity
             <br />
             in one clear view.
           </h1>
-          <p className="hero-desc">
+          <p>
             Explore your workforce, review capabilities and move talent toward the work that matters.
           </p>
         </div>
-        <div className="hero-badge-card">
-          <div className="hero-badge-icon">◉</div>
+        <div className="hero-side">
+          <div className="hero-side-icon" aria-hidden="true">◎</div>
           <div>
-            <div className="hero-badge-label">People in the workforce</div>
-            <div className="hero-badge-val">
-              {summary?.employees ?? summary?.activeEmployees ?? "—"}
+            <div className="hero-side-label">People in the workforce</div>
+            <div className="hero-side-value" id="heroWorkforce">
+              {summary?.employees != null ? numberFormat.format(Number(summary.employees)) : "—"}
             </div>
           </div>
         </div>
       </section>
 
-      <div className="section-header">
+      <div className="section-heading">
         <div>
           <h2>Organization snapshot</h2>
           <p>Live indicators across people, skills, mobility and planning</p>
@@ -72,45 +85,32 @@ export default function OverviewView({ onNavigate, onAddEmployee }) {
         <span className="section-kicker">Live metrics</span>
       </div>
 
-      <div className="kpi-grid">
-        <div className="kpi-card">
-          <div className="kpi-card-head">
-            <span className="kpi-label">Active workforce</span>
-            <div className="kpi-icon-wrap">👥</div>
-          </div>
-          <div className="kpi-value">{summary?.employees ?? summary?.activeEmployees ?? "0"}</div>
-          <div className="kpi-note">Active employees registered</div>
-        </div>
-
-        <div className="kpi-card">
-          <div className="kpi-card-head">
-            <span className="kpi-label">Skills catalog</span>
-            <div className="kpi-icon-wrap highlight">✳</div>
-          </div>
-          <div className="kpi-value">{summary?.skills ?? summary?.skillsTracked ?? "0"}</div>
-          <div className="kpi-note">Tracked competency items</div>
-        </div>
-
-        <div className="kpi-card">
-          <div className="kpi-card-head">
-            <span className="kpi-label">Open opportunities</span>
-            <div className="kpi-icon-wrap">↗</div>
-          </div>
-          <div className="kpi-value">{summary?.openOpportunities ?? "0"}</div>
-          <div className="kpi-note">Internal roles accepting matches</div>
-        </div>
-
-        <div className="kpi-card">
-          <div className="kpi-card-head">
-            <span className="kpi-label">Pending reviews</span>
-            <div className="kpi-icon-wrap highlight">📋</div>
-          </div>
-          <div className="kpi-value">{summary?.pendingSkillValidations ?? summary?.pendingReviews ?? "0"}</div>
-          <div className="kpi-note">Self-reported evidence to validate</div>
-        </div>
+      <div className="kpi-grid" id="kpis" aria-live="polite">
+        {summary == null ? (
+          <>
+            <div className="kpi skeleton"><div className="kpi-label">Loading workforce data…</div></div>
+            <div className="kpi skeleton" />
+            <div className="kpi skeleton" />
+            <div className="kpi skeleton" />
+          </>
+        ) : (
+          KPI_CONFIGS.map(({ label, key, note, tag, tone, icon }) => (
+            <article key={key} className={`kpi tone-${tone}`}>
+              <div className="kpi-head">
+                <span className="kpi-icon">{icon}</span>
+                <span className="kpi-tag">{tag}</span>
+              </div>
+              <div className="kpi-label">{label}</div>
+              <div className="kpi-value">
+                {numberFormat.format(Number(summary[key] || 0))}
+              </div>
+              <div className="kpi-note">{note}</div>
+            </article>
+          ))
+        )}
       </div>
 
-      <div className="section-header">
+      <div className="section-heading">
         <div>
           <h2>Workforce signals</h2>
           <p>Skill coverage, opportunity fit and department capacity</p>
@@ -118,59 +118,61 @@ export default function OverviewView({ onNavigate, onAddEmployee }) {
       </div>
 
       <div className="analytics-grid">
-        <div className="panel">
+        <article className="panel">
           <div className="panel-head">
             <div>
               <h3 className="panel-title">Most represented skills</h3>
               <p className="panel-subtitle">Average proficiency and coverage among active employees</p>
             </div>
             <select
-              className="control-select"
+              className="select"
+              id="overviewDepartment"
+              aria-label="Filter skills by department"
               value={selectedDept}
               onChange={(e) => setSelectedDept(e.target.value)}
             >
               <option value="">All departments</option>
-              {departments.map((d) => (
-                <option key={d.id} value={d.id}>
-                  {d.name}
+              {departments.map((dept) => (
+                <option key={dept.id} value={dept.id}>
+                  {dept.name}
                 </option>
               ))}
             </select>
           </div>
-          <div className="panel-body">
+          <div className="chart" id="overviewSkills">
             {skills.length === 0 ? (
-              <div style={{ padding: "20px", textAlign: "center", color: "var(--text-muted)" }}>
-                No skill coverage records found.
-              </div>
+              <div className="empty">No skill records are available for this selection.</div>
             ) : (
-              <div className="chart-container">
-                {skills.slice(0, 5).map((s, idx) => {
-                  const skillName = s.skill_name || s.skillName || s.name;
-                  const count = s.employee_count ?? s.employeeCount ?? s.count ?? 0;
-                  const avg = Number(s.average_proficiency ?? s.averageProficiency ?? 0);
-                  return (
-                    <div key={idx} className="chart-bar-row">
-                      <div className="chart-bar-labels">
-                        <span>{skillName}</span>
-                        <span>{count} people ({avg.toFixed(1)}/5 avg)</span>
-                      </div>
-                      <div className="chart-track">
-                        <div
-                          className="chart-fill"
-                          style={{
-                            width: `${Math.min(100, Math.max(4, (avg / 5) * 100))}%`,
-                          }}
-                        />
-                      </div>
+              skills.map((skill, idx) => {
+                const name = skill.skill_name || skill.skillName || "Unnamed skill";
+                const avg = Math.max(0, Math.min(5, Number(skill.average_proficiency ?? skill.averageProficiency ?? 0)));
+                const empCount = Number(skill.employee_count ?? skill.employeeCount ?? 0);
+                const coverage = Math.round(Number(skill.coverage_percent ?? skill.coveragePercent ?? 0));
+                return (
+                  <div key={idx} className="chart-row">
+                    <div className="chart-label-row">
+                      <span className="chart-label">{name}</span>
+                      <span className="chart-value">{avg.toFixed(1)} / 5</span>
                     </div>
-                  );
-                })}
-              </div>
+                    <div className="bar-track">
+                      <div className="bar-fill" style={{ width: `${(avg / 5) * 100}%` }} />
+                    </div>
+                    <div className="chart-meta">
+                      <span>{numberFormat.format(empCount)} employees</span>
+                      <span>{coverage}% coverage</span>
+                    </div>
+                  </div>
+                );
+              })
             )}
           </div>
-        </div>
+          <div className="chart-meta" style={{ marginTop: "12px" }}>
+            <span>Proficiency scale</span>
+            <span>0–5</span>
+          </div>
+        </article>
 
-        <div className="panel">
+        <article className="panel">
           <div className="panel-head">
             <div>
               <h3 className="panel-title">Department capacity</h3>
@@ -178,48 +180,49 @@ export default function OverviewView({ onNavigate, onAddEmployee }) {
             </div>
             <span className="panel-badge">CAPACITY</span>
           </div>
-          <div className="panel-body">
+          <div className="chart" id="overviewCapacity">
             {capacity.length === 0 ? (
-              <div style={{ padding: "20px", textAlign: "center", color: "var(--text-muted)" }}>
-                No capacity snapshots found.
-              </div>
+              <div className="empty">No department capacity data is available yet.</div>
             ) : (
-              <div className="chart-container">
-                {capacity.slice(0, 5).map((c, idx) => {
-                  const deptName = c.department_name || c.departmentName || "Department";
-                  const util = Number(c.avg_utilization_percent ?? c.utilizationPercent ?? 0);
-                  const headcount = c.headcount ?? 0;
-                  return (
-                    <div key={idx} className="chart-bar-row">
-                      <div className="chart-bar-labels">
-                        <span>{deptName} ({headcount} staff)</span>
-                        <span>{util.toFixed(1)}%</span>
-                      </div>
-                      <div className="chart-track">
-                        <div
-                          className="chart-fill match"
-                          style={{
-                            width: `${Math.min(100, Math.max(2, util))}%`,
-                          }}
-                        />
-                      </div>
+              capacity.slice(0, 7).map((row, idx) => {
+                const deptName = row.department_name || row.departmentName || "Department";
+                const val = Number(row.avg_utilization_percent ?? row.utilizationPercent ?? 0);
+                const headcount = Number(row.headcount || 0);
+                return (
+                  <div key={idx} className="chart-row">
+                    <div className="chart-label-row">
+                      <span className="chart-label">{deptName}</span>
+                      <span className="chart-value">{val.toFixed(1)}%</span>
                     </div>
-                  );
-                })}
-              </div>
+                    <div className="bar-track">
+                      <div
+                        className="bar-fill match"
+                        style={{ width: `${Math.min(100, Math.max(2, (val / maxCapacity) * 100))}%` }}
+                      />
+                    </div>
+                    <div className="chart-meta">
+                      <span>Headcount {numberFormat.format(headcount)}</span>
+                    </div>
+                  </div>
+                );
+              })
             )}
           </div>
-        </div>
+        </article>
       </div>
 
-      <div className="grid-two" style={{ marginTop: "20px" }}>
-        <div className="data-card">
+      <div className="grid-two" style={{ marginTop: "14px" }}>
+        <article className="data-card">
           <div className="data-card-head">
             <div>
-              <h2>Top opportunity matches</h2>
+              <h3>Top opportunity matches</h3>
               <p>Highest saved scores across open roles</p>
             </div>
-            <button className="btn btn-small" onClick={() => onNavigate("opportunities")}>
+            <button
+              className="btn btn-small"
+              type="button"
+              onClick={() => onNavigate("opportunities")}
+            >
               Open matching
             </button>
           </div>
@@ -231,77 +234,66 @@ export default function OverviewView({ onNavigate, onAddEmployee }) {
                     <th>Opportunity</th>
                     <th>Employee</th>
                     <th>Fit</th>
-                    <th>Status</th>
+                    <th>Gaps</th>
                   </tr>
                 </thead>
-                <tbody>
+                <tbody id="overviewMatches">
                   {matches.length === 0 ? (
                     <tr>
-                      <td colSpan="4" style={{ textAlign: "center", padding: "24px" }}>
-                        No opportunity matches recorded yet.
+                      <td className="empty-cell" colSpan="4">
+                        No saved matches yet. Open an opportunity and run matching.
                       </td>
                     </tr>
                   ) : (
-                    matches.slice(0, 5).map((m, idx) => {
-                      const oppTitle = m.opportunity_title || m.opportunityTitle || "Role";
-                      const empName = m.employee_name || m.employeeName || `ID #${m.employee_id || m.employeeId}`;
-                      const score = Math.round(Number(m.match_score ?? m.matchScore ?? 0));
-                      const stat = m.match_status || m.matchStatus || m.status || "SUGGESTED";
-                      return (
-                        <tr key={idx}>
-                          <td><strong>{oppTitle}</strong></td>
-                          <td>{empName}</td>
-                          <td>
-                            <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                              <div className="mini-track">
-                                <div
-                                  className="mini-fill"
-                                  style={{ width: `${Math.min(100, score)}%` }}
-                                />
-                              </div>
-                              <span>{score}%</span>
-                            </div>
-                          </td>
-                          <td>
-                            <span className={`status-pill status-${stat.toLowerCase()}`}>
-                              {stat}
-                            </span>
-                          </td>
-                        </tr>
-                      );
-                    })
+                    matches.slice(0, 5).map((m, idx) => (
+                      <tr key={idx}>
+                        <td>
+                          <span className="cell-primary">{m.opportunity_title || m.opportunityTitle}</span>
+                        </td>
+                        <td>
+                          <span className="cell-primary">{m.employee_name || m.employeeName}</span>
+                          <span className="secondary">{m.department_name || m.departmentName}</span>
+                        </td>
+                        <td className="cell-primary">
+                          {Math.round(Number(m.match_score ?? m.matchScore ?? 0))}%
+                        </td>
+                        <td>
+                          {numberFormat.format(Number(m.gaps_count ?? m.gapsCount ?? 0))}
+                        </td>
+                      </tr>
+                    ))
                   )}
                 </tbody>
               </table>
             </div>
           </div>
-        </div>
+        </article>
 
-        <div className="panel">
+        <article className="panel">
           <div className="panel-head">
             <div>
               <h3 className="panel-title">Quick actions</h3>
               <p className="panel-subtitle">Go directly to common workforce tasks</p>
             </div>
           </div>
-          <div className="panel-body" style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
-            <button className="btn" onClick={() => onNavigate("people")}>
+          <div className="action-group">
+            <button className="btn" type="button" onClick={() => onNavigate("people")}>
               Add or find a person
             </button>
-            <button className="btn" onClick={() => onNavigate("skills")}>
+            <button className="btn" type="button" onClick={() => onNavigate("skills")}>
               Review skill evidence
             </button>
-            <button className="btn" onClick={() => onNavigate("learning")}>
+            <button className="btn" type="button" onClick={() => onNavigate("learning")}>
               Manage assessments
             </button>
-            <button className="btn" onClick={() => onNavigate("planning")}>
+            <button className="btn" type="button" onClick={() => onNavigate("planning")}>
               Plan capacity
             </button>
-            <div className="notice" style={{ marginTop: "14px" }}>
-              All sections use the existing authenticated REST APIs. Your session credentials and role permissions are preserved.
-            </div>
           </div>
-        </div>
+          <div className="notice" style={{ marginTop: "14px" }}>
+            All live sections below use the existing authenticated REST APIs. Features that exist only as database tables are identified in Organization &amp; taxonomy.
+          </div>
+        </article>
       </div>
     </div>
   );
