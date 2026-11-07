@@ -11,11 +11,12 @@ export default function OrganizationView({ currentUser }) {
   const [categories, setCategories] = useState([]);
   const [levels, setLevels] = useState([]);
   const [requirements, setRequirements] = useState([]);
-  const [reqJobTitleFilter, setReqJobTitleFilter] = useState("");
+  const [selectedJobTitleId, setSelectedJobTitleId] = useState("");
 
   // Modals
-  const [modalType, setModalType] = useState(null); // 'dept', 'title', 'skill', 'category', 'level', 'req'
-  const [formInput, setFormInput] = useState({});
+  const [modalType, setModalType] = useState(null); // 'department', 'job-title', 'category', 'level', 'skill', 'requirement'
+  const [editingItem, setEditingItem] = useState(null);
+  const [formData, setFormData] = useState({});
 
   useEffect(() => {
     loadAllTaxonomy();
@@ -23,7 +24,7 @@ export default function OrganizationView({ currentUser }) {
 
   useEffect(() => {
     loadRequirements();
-  }, [reqJobTitleFilter]);
+  }, [selectedJobTitleId]);
 
   const loadAllTaxonomy = async () => {
     try {
@@ -46,7 +47,7 @@ export default function OrganizationView({ currentUser }) {
 
   const loadRequirements = async () => {
     try {
-      const query = reqJobTitleFilter ? `?jobTitleId=${encodeURIComponent(reqJobTitleFilter)}` : "";
+      const query = selectedJobTitleId ? `?jobTitleId=${encodeURIComponent(selectedJobTitleId)}` : "";
       const res = await api(`/api/job-requirements${query}`);
       setRequirements(asList(res));
     } catch (err) {
@@ -54,98 +55,145 @@ export default function OrganizationView({ currentUser }) {
     }
   };
 
-  const handleOpenModal = (type) => {
+  const handleOpenModal = (type, item = null) => {
     setModalType(type);
-    setFormInput({});
+    setEditingItem(item);
+    if (type === "department") {
+      setFormData({ name: item?.name || "", description: item?.description || "" });
+    } else if (type === "job-title") {
+      setFormData({ title: item?.title || "", description: item?.description || "" });
+    } else if (type === "category") {
+      setFormData({ name: item?.name || "", description: item?.description || "" });
+    } else if (type === "level") {
+      setFormData({
+        name: item?.name || "",
+        scoreValue: item?.scoreValue != null ? String(item.scoreValue) : "",
+        description: item?.description || "",
+      });
+    } else if (type === "skill") {
+      setFormData({
+        name: item?.name || "",
+        categoryId: item?.categoryId ? String(item.categoryId) : "",
+        active: item?.active !== false ? "true" : "false",
+        description: item?.description || "",
+      });
+    } else if (type === "requirement") {
+      setFormData({
+        jobTitleId: selectedJobTitleId || (jobTitles[0] ? String(jobTitles[0].id) : ""),
+        skillId: skills[0] ? String(skills[0].id) : "",
+        requiredLevelId: levels[0] ? String(levels[0].id) : "",
+      });
+    }
   };
 
   const handleSaveModal = async () => {
     try {
-      if (modalType === "dept") {
-        await api("/api/departments", { method: "POST", body: { name: formInput.name, description: formInput.description } });
-        showToast("Department added.");
-      } else if (modalType === "title") {
-        await api("/api/job-titles", { method: "POST", body: { title: formInput.title, description: formInput.description } });
-        showToast("Job title added.");
-      } else if (modalType === "skill") {
-        await api("/api/skills", {
-          method: "POST",
-          body: {
-            name: formInput.name,
-            categoryId: formInput.categoryId ? Number(formInput.categoryId) : null,
-            description: formInput.description,
-            active: true,
-          },
-        });
-        showToast("Skill added.");
+      if (modalType === "department") {
+        if (!formData.name?.trim()) throw new Error("Department name is required.");
+        const payload = { name: formData.name.trim(), description: formData.description?.trim() || null };
+        const url = editingItem ? `/api/departments/${editingItem.id}` : "/api/departments";
+        await api(url, { method: editingItem ? "PUT" : "POST", body: payload });
+        showToast(`Department ${editingItem ? "updated" : "created"}.`);
+      } else if (modalType === "job-title") {
+        if (!formData.title?.trim()) throw new Error("Job title is required.");
+        const payload = { title: formData.title.trim(), description: formData.description?.trim() || null };
+        const url = editingItem ? `/api/job-titles/${editingItem.id}` : "/api/job-titles";
+        await api(url, { method: editingItem ? "PUT" : "POST", body: payload });
+        showToast(`Job title ${editingItem ? "updated" : "created"}.`);
       } else if (modalType === "category") {
-        await api("/api/skill-categories", { method: "POST", body: { name: formInput.name, description: formInput.description } });
-        showToast("Category added.");
+        if (!formData.name?.trim()) throw new Error("Category name is required.");
+        const payload = { name: formData.name.trim(), description: formData.description?.trim() || null };
+        const url = editingItem ? `/api/skill-categories/${editingItem.id}` : "/api/skill-categories";
+        await api(url, { method: editingItem ? "PUT" : "POST", body: payload });
+        showToast(`Category ${editingItem ? "updated" : "created"}.`);
       } else if (modalType === "level") {
-        await api("/api/skill-levels", {
-          method: "POST",
-          body: {
-            levelNumber: Number(formInput.levelNumber),
-            name: formInput.name,
-            description: formInput.description,
-          },
-        });
-        showToast("Level added.");
-      } else if (modalType === "req") {
+        if (!formData.name?.trim() || formData.scoreValue === "") throw new Error("Name and score value are required.");
+        const payload = {
+          name: formData.name.trim(),
+          scoreValue: Number(formData.scoreValue),
+          description: formData.description?.trim() || null,
+        };
+        const url = editingItem ? `/api/skill-levels/${editingItem.id}` : "/api/skill-levels";
+        await api(url, { method: editingItem ? "PUT" : "POST", body: payload });
+        showToast(`Proficiency level ${editingItem ? "updated" : "created"}.`);
+      } else if (modalType === "skill") {
+        if (!formData.name?.trim() || !formData.categoryId) throw new Error("Skill name and category are required.");
+        const payload = {
+          name: formData.name.trim(),
+          categoryId: Number(formData.categoryId),
+          active: formData.active !== "false",
+          description: formData.description?.trim() || null,
+        };
+        const url = editingItem ? `/api/skills/${editingItem.id}` : "/api/skills";
+        await api(url, { method: editingItem ? "PUT" : "POST", body: payload });
+        showToast(`Skill ${editingItem ? "updated" : "created"}.`);
+      } else if (modalType === "requirement") {
+        if (!formData.jobTitleId || !formData.skillId || !formData.requiredLevelId) {
+          throw new Error("Job title, skill, and required level are required.");
+        }
         await api("/api/job-requirements", {
           method: "POST",
           body: {
-            jobTitleId: Number(formInput.jobTitleId),
-            skillId: Number(formInput.skillId),
-            requiredLevelId: Number(formInput.requiredLevelId),
+            jobTitleId: Number(formData.jobTitleId),
+            skillId: Number(formData.skillId),
+            requiredLevelId: Number(formData.requiredLevelId),
           },
         });
         showToast("Job requirement added.");
       }
 
       setModalType(null);
-      loadAllTaxonomy();
-      loadRequirements();
+      await loadAllTaxonomy();
+      await loadRequirements();
     } catch (err) {
       showToast(err.message, "error");
     }
   };
 
-  const handleDeleteItem = async (type, id) => {
-    if (!window.confirm("Are you sure you want to delete this catalog record?")) return;
+  const handleDeleteItem = async (kind, id, label) => {
+    if (!window.confirm(`Delete this ${label}? This action cannot be undone.`)) return;
     try {
-      const endpoints = {
-        dept: `/api/departments/${id}`,
-        title: `/api/job-titles/${id}`,
-        skill: `/api/skills/${id}`,
-        req: `/api/job-requirements/${id}`,
+      const paths = {
+        department: "/api/departments",
+        "job-title": "/api/job-titles",
+        category: "/api/skill-categories",
+        level: "/api/skill-levels",
+        skill: "/api/skills",
+        requirement: "/api/job-requirements",
       };
-      await api(endpoints[type], { method: "DELETE" });
-      showToast("Item deleted.");
-      loadAllTaxonomy();
-      loadRequirements();
+      await api(`${paths[kind]}/${id}`, { method: "DELETE" });
+      showToast(`${label.charAt(0).toUpperCase() + label.slice(1)} deleted.`);
+      await loadAllTaxonomy();
+      await loadRequirements();
     } catch (err) {
       showToast(err.message, "error");
     }
   };
+
+  const numberFormat = new Intl.NumberFormat();
 
   return (
-    <div>
-      <div className="section-header" style={{ marginTop: 0 }}>
+    <div className="page-view" id="view-organization">
+      <div className="view-heading">
         <div>
-          <h2>Organization &amp; taxonomy</h2>
-          <p>Manage departments, job roles, skills catalog, proficiency levels and job requirements.</p>
+          <h1>Organization &amp; taxonomy</h1>
+          <p>Manage teams, job titles, capability categories, skills, proficiency levels and job skill requirements.</p>
         </div>
       </div>
 
       <div className="grid-two">
-        <div className="data-card">
+        {/* Departments */}
+        <article className="data-card">
           <div className="data-card-head">
             <div>
               <h2>Departments</h2>
-              <p>Organizational units</p>
+              <p>Organization units and workforce counts</p>
             </div>
-            <button className="btn btn-small btn-primary" onClick={() => handleOpenModal("dept")}>
+            <button
+              className="btn btn-small btn-primary"
+              type="button"
+              onClick={() => handleOpenModal("department")}
+            >
               ＋ Department
             </button>
           </div>
@@ -155,37 +203,62 @@ export default function OrganizationView({ currentUser }) {
                 <thead>
                   <tr>
                     <th>Department</th>
+                    <th>People</th>
                     <th>Actions</th>
                   </tr>
                 </thead>
-                <tbody>
-                  {departments.map((d) => (
-                    <tr key={d.id}>
-                      <td><strong>{d.name}</strong></td>
-                      <td>
-                        <button
-                          className="btn btn-small"
-                          style={{ color: "#c65858", borderColor: "#f2c8c8" }}
-                          onClick={() => handleDeleteItem("dept", d.id)}
-                        >
-                          Delete
-                        </button>
+                <tbody id="departmentRows">
+                  {departments.length === 0 ? (
+                    <tr>
+                      <td className="empty-cell" colSpan="3">
+                        No departments found or this role cannot access organization records.
                       </td>
                     </tr>
-                  ))}
+                  ) : (
+                    departments.map((dept) => (
+                      <tr key={dept.id}>
+                        <td>
+                          <span className="cell-primary">{dept.name}</span>
+                          <span className="secondary">{dept.description || "—"}</span>
+                        </td>
+                        <td>{numberFormat.format(Number(dept.employeeCount || 0))}</td>
+                        <td className="table-actions">
+                          <button
+                            className="btn btn-small"
+                            type="button"
+                            onClick={() => handleOpenModal("department", dept)}
+                          >
+                            Edit
+                          </button>
+                          <button
+                            className="btn btn-small btn-danger"
+                            type="button"
+                            onClick={() => handleDeleteItem("department", dept.id, "department")}
+                          >
+                            Delete
+                          </button>
+                        </td>
+                      </tr>
+                    ))
+                  )}
                 </tbody>
               </table>
             </div>
           </div>
-        </div>
+        </article>
 
-        <div className="data-card">
+        {/* Job titles */}
+        <article className="data-card">
           <div className="data-card-head">
             <div>
               <h2>Job titles</h2>
-              <p>Workforce roles</p>
+              <p>Roles used across employee profiles and demand</p>
             </div>
-            <button className="btn btn-small btn-primary" onClick={() => handleOpenModal("title")}>
+            <button
+              className="btn btn-small btn-primary"
+              type="button"
+              onClick={() => handleOpenModal("job-title")}
+            >
               ＋ Job title
             </button>
           </div>
@@ -195,39 +268,64 @@ export default function OrganizationView({ currentUser }) {
                 <thead>
                   <tr>
                     <th>Title</th>
+                    <th>Description</th>
                     <th>Actions</th>
                   </tr>
                 </thead>
-                <tbody>
-                  {jobTitles.map((t) => (
-                    <tr key={t.id}>
-                      <td><strong>{t.title}</strong></td>
-                      <td>
-                        <button
-                          className="btn btn-small"
-                          style={{ color: "#c65858", borderColor: "#f2c8c8" }}
-                          onClick={() => handleDeleteItem("title", t.id)}
-                        >
-                          Delete
-                        </button>
+                <tbody id="jobTitleRows">
+                  {jobTitles.length === 0 ? (
+                    <tr>
+                      <td className="empty-cell" colSpan="3">
+                        No job titles found.
                       </td>
                     </tr>
-                  ))}
+                  ) : (
+                    jobTitles.map((title) => (
+                      <tr key={title.id}>
+                        <td>
+                          <span className="cell-primary">{title.title}</span>
+                        </td>
+                        <td>{title.description || "—"}</td>
+                        <td className="table-actions">
+                          <button
+                            className="btn btn-small"
+                            type="button"
+                            onClick={() => handleOpenModal("job-title", title)}
+                          >
+                            Edit
+                          </button>
+                          <button
+                            className="btn btn-small btn-danger"
+                            type="button"
+                            onClick={() => handleDeleteItem("job-title", title.id, "job title")}
+                          >
+                            Delete
+                          </button>
+                        </td>
+                      </tr>
+                    ))
+                  )}
                 </tbody>
               </table>
             </div>
           </div>
-        </div>
+        </article>
       </div>
 
-      <div className="grid-two" style={{ marginTop: "24px" }}>
-        <div className="data-card">
+      {/* Skills Catalog & Taxonomy */}
+      <div className="grid-two" style={{ marginTop: "14px" }}>
+        {/* Skills catalog */}
+        <article className="data-card">
           <div className="data-card-head">
             <div>
-              <h2>Skill catalog</h2>
-              <p>Competency definitions</p>
+              <h2>Skills catalog</h2>
+              <p>Capability items with categories</p>
             </div>
-            <button className="btn btn-small btn-primary" onClick={() => handleOpenModal("skill")}>
+            <button
+              className="btn btn-small btn-primary"
+              type="button"
+              onClick={() => handleOpenModal("skill")}
+            >
               ＋ Skill
             </button>
           </div>
@@ -238,150 +336,377 @@ export default function OrganizationView({ currentUser }) {
                   <tr>
                     <th>Skill</th>
                     <th>Category</th>
-                    <th>Action</th>
+                    <th>Status</th>
+                    <th>Actions</th>
                   </tr>
                 </thead>
-                <tbody>
-                  {skills.map((s) => (
-                    <tr key={s.id}>
-                      <td><strong>{s.name}</strong></td>
-                      <td>{s.categoryName || "General"}</td>
-                      <td>
-                        <button
-                          className="btn btn-small"
-                          style={{ color: "#c65858", borderColor: "#f2c8c8" }}
-                          onClick={() => handleDeleteItem("skill", s.id)}
-                        >
-                          Delete
-                        </button>
+                <tbody id="skillRows">
+                  {skills.length === 0 ? (
+                    <tr>
+                      <td className="empty-cell" colSpan="4">
+                        No skills found in the catalog.
                       </td>
                     </tr>
-                  ))}
+                  ) : (
+                    skills.map((s) => (
+                      <tr key={s.id}>
+                        <td>
+                          <span className="cell-primary">{s.name}</span>
+                          <span className="secondary">{s.description || "—"}</span>
+                        </td>
+                        <td>{s.categoryName || "Uncategorized"}</td>
+                        <td>
+                          <span className={`status-pill status-${s.active === false ? "inactive" : "active"}`}>
+                            {s.active === false ? "INACTIVE" : "ACTIVE"}
+                          </span>
+                        </td>
+                        <td className="table-actions">
+                          <button
+                            className="btn btn-small"
+                            type="button"
+                            onClick={() => handleOpenModal("skill", s)}
+                          >
+                            Edit
+                          </button>
+                          <button
+                            className="btn btn-small btn-danger"
+                            type="button"
+                            onClick={() => handleDeleteItem("skill", s.id, "skill")}
+                          >
+                            Delete
+                          </button>
+                        </td>
+                      </tr>
+                    ))
+                  )}
                 </tbody>
               </table>
             </div>
           </div>
-        </div>
+        </article>
 
-        <div className="data-card">
-          <div className="data-card-head">
-            <div>
-              <h2>Role requirements</h2>
-              <p>Target skill proficiencies for roles</p>
+        {/* Categories, Levels & Job Requirements */}
+        <div style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
+          {/* Categories & Levels Card */}
+          <article className="data-card">
+            <div className="data-card-head">
+              <div>
+                <h2>Categories &amp; levels</h2>
+                <p>Taxonomy grouping and standardized scales</p>
+              </div>
+              <div style={{ display: "flex", gap: "6px" }}>
+                <button
+                  className="btn btn-small"
+                  type="button"
+                  onClick={() => handleOpenModal("category")}
+                >
+                  ＋ Category
+                </button>
+                <button
+                  className="btn btn-small"
+                  type="button"
+                  onClick={() => handleOpenModal("level")}
+                >
+                  ＋ Level
+                </button>
+              </div>
             </div>
-            <button className="btn btn-small btn-primary" onClick={() => handleOpenModal("req")}>
-              ＋ Requirement
-            </button>
-          </div>
-          <div className="data-card-body flush">
-            <div className="toolbar" style={{ border: "none" }}>
-              <select
-                className="control-select"
-                value={reqJobTitleFilter}
-                onChange={(e) => setReqJobTitleFilter(e.target.value)}
-              >
-                <option value="">All job titles</option>
-                {jobTitles.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.title}
-                  </option>
-                ))}
-              </select>
+            <div className="data-card-body">
+              <div className="tag-list" id="categoryList">
+                {categories.length === 0 ? (
+                  <span className="muted">No categories</span>
+                ) : (
+                  categories.map((c) => (
+                    <div key={c.id} className="tag" style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}>
+                      <span>{c.name}</span>
+                      <button
+                        className="btn btn-small"
+                        type="button"
+                        style={{ padding: "1px 5px", minHeight: "20px", fontSize: "10px" }}
+                        onClick={() => handleOpenModal("category", c)}
+                      >
+                        Edit
+                      </button>
+                      <button
+                        className="btn btn-small btn-danger"
+                        type="button"
+                        style={{ padding: "1px 5px", minHeight: "20px", fontSize: "10px" }}
+                        onClick={() => handleDeleteItem("category", c.id, "category")}
+                      >
+                        ✕
+                      </button>
+                    </div>
+                  ))
+                )}
+              </div>
+              <div style={{ height: "12px" }} />
+              <div className="tag-list" id="levelList">
+                {levels.length === 0 ? (
+                  <span className="muted">No proficiency levels</span>
+                ) : (
+                  levels.map((l) => (
+                    <div key={l.id} className="tag tag-blue" style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}>
+                      <span>{l.name} · {l.scoreValue}</span>
+                      <button
+                        className="btn btn-small"
+                        type="button"
+                        style={{ padding: "1px 5px", minHeight: "20px", fontSize: "10px" }}
+                        onClick={() => handleOpenModal("level", l)}
+                      >
+                        Edit
+                      </button>
+                      <button
+                        className="btn btn-small btn-danger"
+                        type="button"
+                        style={{ padding: "1px 5px", minHeight: "20px", fontSize: "10px" }}
+                        onClick={() => handleDeleteItem("level", l.id, "level")}
+                      >
+                        ✕
+                      </button>
+                    </div>
+                  ))
+                )}
+              </div>
             </div>
-            <div className="data-table-wrap">
-              <table className="data-table">
-                <thead>
-                  <tr>
-                    <th>Role</th>
-                    <th>Skill</th>
-                    <th>Level</th>
-                    <th>Action</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {requirements.map((r) => (
-                    <tr key={r.id}>
-                      <td>{r.jobTitleName}</td>
-                      <td><strong>{r.skillName}</strong></td>
-                      <td>{r.requiredLevelName || `L${r.requiredLevelId}`}</td>
-                      <td>
-                        <button
-                          className="btn btn-small"
-                          style={{ color: "#c65858", borderColor: "#f2c8c8" }}
-                          onClick={() => handleDeleteItem("req", r.id)}
-                        >
-                          Delete
-                        </button>
-                      </td>
-                    </tr>
+          </article>
+
+          {/* Job Requirements Card */}
+          <article className="data-card">
+            <div className="data-card-head">
+              <div>
+                <h2>Job requirements</h2>
+                <p>Minimum skill levels attached to each job title</p>
+              </div>
+            </div>
+            <div className="data-card-body">
+              <div className="toolbar" style={{ margin: "0 0 10px", display: "flex", gap: "8px", alignItems: "center" }}>
+                <select
+                  className="control"
+                  id="requirementJobTitle"
+                  value={selectedJobTitleId}
+                  onChange={(e) => setSelectedJobTitleId(e.target.value)}
+                >
+                  <option value="">All job titles</option>
+                  {jobTitles.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.title}
+                    </option>
                   ))}
-                </tbody>
-              </table>
+                </select>
+                <button
+                  className="btn btn-small btn-primary"
+                  type="button"
+                  onClick={() => handleOpenModal("requirement")}
+                >
+                  ＋ Requirement
+                </button>
+              </div>
+              <div className="data-table-wrap">
+                <table className="data-table">
+                  <thead>
+                    <tr>
+                      <th>Role</th>
+                      <th>Skill</th>
+                      <th>Required level</th>
+                      <th>Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody id="requirementRows">
+                    {requirements.length === 0 ? (
+                      <tr>
+                        <td className="empty-cell" colSpan="4">
+                          No job skill requirements configured for this selection.
+                        </td>
+                      </tr>
+                    ) : (
+                      requirements.map((r) => (
+                        <tr key={r.id}>
+                          <td>
+                            <span className="cell-primary">{r.jobTitle}</span>
+                          </td>
+                          <td>{r.skillName}</td>
+                          <td>
+                            <span className="cell-primary">{r.requiredLevel}</span>
+                            <span className="secondary">Score {r.scoreValue ?? "—"}</span>
+                          </td>
+                          <td className="table-actions">
+                            <button
+                              className="btn btn-small btn-danger"
+                              type="button"
+                              onClick={() => handleDeleteItem("requirement", r.id, "requirement")}
+                            >
+                              Remove
+                            </button>
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
             </div>
-          </div>
+          </article>
         </div>
       </div>
 
-      {/* Catalog Create Modal */}
+      <div className="notice notice-warning" style={{ marginTop: "14px" }}>
+        <strong>Not exposed by the current API:</strong> company settings, user and role administration, certifications, training courses, development plans, feedback sessions and peer reviews. The database contains some of these models, but there are no dedicated controller routes to support real UI workflows yet.
+      </div>
+
+      {/* Unified Resource Modal */}
       <Modal
         isOpen={Boolean(modalType)}
-        title={`Add ${
-          modalType === "dept"
-            ? "Department"
-            : modalType === "title"
-            ? "Job Title"
+        title={`${editingItem ? "Edit" : "Add"} ${
+          modalType === "department"
+            ? "department"
+            : modalType === "job-title"
+            ? "job title"
+            : modalType === "category"
+            ? "skill category"
+            : modalType === "level"
+            ? "proficiency level"
             : modalType === "skill"
-            ? "Skill"
-            : modalType === "req"
-            ? "Job Requirement"
-            : "Catalog Item"
+            ? "skill"
+            : "job requirement"
         }`}
         subtitle="Maintain standardized enterprise taxonomy"
         onClose={() => setModalType(null)}
         onSubmit={handleSaveModal}
-        submitLabel="Save item"
+        submitLabel={editingItem ? "Save changes" : "Create item"}
       >
-        {modalType === "dept" && (
-          <div className="form-field">
-            <label className="form-label">Department Name *</label>
-            <input
-              className="form-input"
-              required
-              value={formInput.name || ""}
-              onChange={(e) => setFormInput({ ...formInput, name: e.target.value })}
-            />
+        {modalType === "department" && (
+          <div className="form-grid">
+            <div className="form-field" style={{ gridColumn: "1 / -1" }}>
+              <label className="form-label">Department name *</label>
+              <input
+                className="form-input"
+                required
+                maxLength={100}
+                value={formData.name || ""}
+                onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+              />
+            </div>
+            <div className="form-field" style={{ gridColumn: "1 / -1" }}>
+              <label className="form-label">Description</label>
+              <textarea
+                className="form-textarea"
+                rows="3"
+                maxLength={1000}
+                value={formData.description || ""}
+                onChange={(e) => setFormData({ ...formData, description: e.target.value })}
+              />
+            </div>
           </div>
         )}
 
-        {modalType === "title" && (
-          <div className="form-field">
-            <label className="form-label">Job Title *</label>
-            <input
-              className="form-input"
-              required
-              value={formInput.title || ""}
-              onChange={(e) => setFormInput({ ...formInput, title: e.target.value })}
-            />
+        {modalType === "job-title" && (
+          <div className="form-grid">
+            <div className="form-field" style={{ gridColumn: "1 / -1" }}>
+              <label className="form-label">Job title *</label>
+              <input
+                className="form-input"
+                required
+                maxLength={100}
+                value={formData.title || ""}
+                onChange={(e) => setFormData({ ...formData, title: e.target.value })}
+              />
+            </div>
+            <div className="form-field" style={{ gridColumn: "1 / -1" }}>
+              <label className="form-label">Description</label>
+              <textarea
+                className="form-textarea"
+                rows="3"
+                maxLength={1000}
+                value={formData.description || ""}
+                onChange={(e) => setFormData({ ...formData, description: e.target.value })}
+              />
+            </div>
+          </div>
+        )}
+
+        {modalType === "category" && (
+          <div className="form-grid">
+            <div className="form-field" style={{ gridColumn: "1 / -1" }}>
+              <label className="form-label">Category name *</label>
+              <input
+                className="form-input"
+                required
+                maxLength={100}
+                value={formData.name || ""}
+                onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+              />
+            </div>
+            <div className="form-field" style={{ gridColumn: "1 / -1" }}>
+              <label className="form-label">Description</label>
+              <textarea
+                className="form-textarea"
+                rows="3"
+                maxLength={1000}
+                value={formData.description || ""}
+                onChange={(e) => setFormData({ ...formData, description: e.target.value })}
+              />
+            </div>
+          </div>
+        )}
+
+        {modalType === "level" && (
+          <div className="form-grid">
+            <div className="form-field">
+              <label className="form-label">Level name *</label>
+              <input
+                className="form-input"
+                required
+                maxLength={50}
+                placeholder="e.g. Advanced"
+                value={formData.name || ""}
+                onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+              />
+            </div>
+            <div className="form-field">
+              <label className="form-label">Score value (0–100) *</label>
+              <input
+                className="form-input"
+                type="number"
+                min="0"
+                max="100"
+                required
+                placeholder="e.g. 3"
+                value={formData.scoreValue || ""}
+                onChange={(e) => setFormData({ ...formData, scoreValue: e.target.value })}
+              />
+            </div>
+            <div className="form-field" style={{ gridColumn: "1 / -1" }}>
+              <label className="form-label">Description</label>
+              <textarea
+                className="form-textarea"
+                rows="3"
+                maxLength={1000}
+                value={formData.description || ""}
+                onChange={(e) => setFormData({ ...formData, description: e.target.value })}
+              />
+            </div>
           </div>
         )}
 
         {modalType === "skill" && (
-          <>
-            <div className="form-field">
-              <label className="form-label">Skill Name *</label>
+          <div className="form-grid">
+            <div className="form-field" style={{ gridColumn: "1 / -1" }}>
+              <label className="form-label">Skill name *</label>
               <input
                 className="form-input"
                 required
-                value={formInput.name || ""}
-                onChange={(e) => setFormInput({ ...formInput, name: e.target.value })}
+                maxLength={150}
+                value={formData.name || ""}
+                onChange={(e) => setFormData({ ...formData, name: e.target.value })}
               />
             </div>
             <div className="form-field">
-              <label className="form-label">Category</label>
+              <label className="form-label">Category *</label>
               <select
                 className="form-select"
-                value={formInput.categoryId || ""}
-                onChange={(e) => setFormInput({ ...formInput, categoryId: e.target.value })}
+                required
+                value={formData.categoryId || ""}
+                onChange={(e) => setFormData({ ...formData, categoryId: e.target.value })}
               >
                 <option value="">Select category</option>
                 {categories.map((c) => (
@@ -391,18 +716,39 @@ export default function OrganizationView({ currentUser }) {
                 ))}
               </select>
             </div>
-          </>
+            <div className="form-field">
+              <label className="form-label">Active status</label>
+              <select
+                className="form-select"
+                value={formData.active || "true"}
+                onChange={(e) => setFormData({ ...formData, active: e.target.value })}
+              >
+                <option value="true">Active</option>
+                <option value="false">Inactive</option>
+              </select>
+            </div>
+            <div className="form-field" style={{ gridColumn: "1 / -1" }}>
+              <label className="form-label">Description</label>
+              <textarea
+                className="form-textarea"
+                rows="3"
+                maxLength={1000}
+                value={formData.description || ""}
+                onChange={(e) => setFormData({ ...formData, description: e.target.value })}
+              />
+            </div>
+          </div>
         )}
 
-        {modalType === "req" && (
-          <>
-            <div className="form-field">
-              <label className="form-label">Job Title *</label>
+        {modalType === "requirement" && (
+          <div className="form-grid">
+            <div className="form-field" style={{ gridColumn: "1 / -1" }}>
+              <label className="form-label">Job title *</label>
               <select
                 className="form-select"
                 required
-                value={formInput.jobTitleId || ""}
-                onChange={(e) => setFormInput({ ...formInput, jobTitleId: e.target.value })}
+                value={formData.jobTitleId || ""}
+                onChange={(e) => setFormData({ ...formData, jobTitleId: e.target.value })}
               >
                 <option value="">Select job title</option>
                 {jobTitles.map((t) => (
@@ -417,8 +763,8 @@ export default function OrganizationView({ currentUser }) {
               <select
                 className="form-select"
                 required
-                value={formInput.skillId || ""}
-                onChange={(e) => setFormInput({ ...formInput, skillId: e.target.value })}
+                value={formData.skillId || ""}
+                onChange={(e) => setFormData({ ...formData, skillId: e.target.value })}
               >
                 <option value="">Select skill</option>
                 {skills.map((s) => (
@@ -429,14 +775,14 @@ export default function OrganizationView({ currentUser }) {
               </select>
             </div>
             <div className="form-field">
-              <label className="form-label">Required Level *</label>
+              <label className="form-label">Required level *</label>
               <select
                 className="form-select"
                 required
-                value={formInput.requiredLevelId || ""}
-                onChange={(e) => setFormInput({ ...formInput, requiredLevelId: e.target.value })}
+                value={formData.requiredLevelId || ""}
+                onChange={(e) => setFormData({ ...formData, requiredLevelId: e.target.value })}
               >
-                <option value="">Select minimum proficiency</option>
+                <option value="">Select level</option>
                 {levels.map((l) => (
                   <option key={l.id} value={l.id}>
                     {l.name} (L{l.levelNumber})
@@ -444,7 +790,7 @@ export default function OrganizationView({ currentUser }) {
                 ))}
               </select>
             </div>
-          </>
+          </div>
         )}
       </Modal>
     </div>
