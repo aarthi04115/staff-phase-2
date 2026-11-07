@@ -1,0 +1,459 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#12243a">
+    <title>STAFF | Workforce console</title>
+    <style>
+        :root {
+            color-scheme: light;
+            --ink: #19283b;
+            --muted: #738096;
+            --line: #e7ebf1;
+            --canvas: #f5f7fa;
+            --surface: #ffffff;
+            --navy: #12243a;
+            --navy-soft: #233a55;
+            --blue: #4778f5;
+            --blue-soft: #edf2ff;
+            --teal: #2a9d8f;
+            --green: #23846d;
+            --amber: #c98729;
+            --red: #c65858;
+            --shadow: 0 8px 28px rgba(20, 37, 61, .055);
+            font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+            font-synthesis: none;
+            text-rendering: optimizeLegibility;
+        }
+        * { box-sizing: border-box; }
+        html { scroll-behavior: smooth; }
+        body { margin: 0; min-width: 320px; color: var(--ink); background: var(--canvas); }
+        button, input, select { font: inherit; }
+        button, a, input, select { -webkit-tap-highlight-color: transparent; }
+        button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible {
+            outline: 3px solid rgba(71, 120, 245, .38);
+            outline-offset: 2px;
+        }
+        .app { min-height: 100vh; }
+        .sidebar {
+            position: fixed; inset: 0 auto 0 0; z-index: 5;
+            display: flex; flex-direction: column; width: 248px; padding: 26px 17px 18px;
+            color: #f3f6fb; background: var(--navy);
+        }
+        .brand { display: flex; align-items: center; gap: 11px; padding: 0 9px 30px; }
+        .brand-mark {
+            display: grid; width: 38px; height: 38px; place-items: center; border-radius: 12px;
+            color: #fff; background: linear-gradient(145deg, #618dff, #4169db);
+            box-shadow: 0 5px 15px rgba(52, 91, 205, .34); font-size: 18px; font-weight: 800;
+        }
+        .brand-name { font-size: 17px; font-weight: 760; letter-spacing: .04em; }
+        .brand-caption { margin-top: 2px; color: #9cabc0; font-size: 10px; letter-spacing: .12em; }
+        .nav-label { padding: 0 10px 9px; color: #7f91a9; font-size: 10px; font-weight: 750; letter-spacing: .14em; text-transform: uppercase; }
+        .nav { display: grid; gap: 5px; }
+        .nav a {
+            display: flex; align-items: center; gap: 12px; min-height: 42px; padding: 0 11px;
+            border-radius: 9px; color: #aebbd0; text-decoration: none; font-size: 13px; font-weight: 590;
+            transition: color .16s ease, background .16s ease;
+        }
+        .nav a:hover, .nav a.active { color: #fff; background: rgba(255, 255, 255, .095); }
+        .nav a.active { box-shadow: inset 3px 0 #7d9cff; }
+        .nav-icon { width: 18px; text-align: center; color: #93a8c3; font-size: 16px; }
+        .side-spacer { flex: 1; }
+        .workspace-card { padding: 14px; border: 1px solid rgba(255,255,255,.11); border-radius: 11px; background: rgba(255,255,255,.045); }
+        .workspace-label { margin-bottom: 9px; color: #8395ac; font-size: 10px; font-weight: 700; letter-spacing: .12em; }
+        .workspace-row { display: flex; align-items: center; gap: 9px; color: #e7edf6; font-size: 12px; font-weight: 620; }
+        .workspace-dot { width: 8px; height: 8px; border-radius: 50%; background: #55c6a5; box-shadow: 0 0 0 4px rgba(85,198,165,.12); }
+        .sidebar-foot { padding: 17px 7px 0; color: #8091a8; font-size: 10px; line-height: 1.6; }
+        .main { min-height: 100vh; margin-left: 248px; }
+        .topbar {
+            position: sticky; top: 0; z-index: 4; display: flex; align-items: center; justify-content: space-between;
+            min-height: 68px; padding: 0 38px; border-bottom: 1px solid var(--line); background: rgba(255,255,255,.92);
+            backdrop-filter: blur(14px);
+        }
+        .breadcrumb { color: var(--muted); font-size: 12px; }
+        .breadcrumb strong { color: var(--ink); font-weight: 660; }
+        .top-actions { display: flex; align-items: center; gap: 15px; }
+        .updated { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 11px; white-space: nowrap; }
+        .live-dot { width: 7px; height: 7px; border-radius: 50%; background: #36a984; box-shadow: 0 0 0 3px #e6f6f0; }
+        .live-dot.offline { background: #c65858; box-shadow: 0 0 0 3px #fae9e9; }
+        .live-dot.partial { background: #d39231; box-shadow: 0 0 0 3px #fbf0dd; }
+        .refresh-button {
+            display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 37px; padding: 0 13px;
+            border: 1px solid #dfe5ee; border-radius: 8px; color: #33445a; background: #fff; cursor: pointer;
+            font-size: 12px; font-weight: 650; transition: border-color .16s ease, background .16s ease, transform .16s ease;
+        }
+        .refresh-button:hover { border-color: #b9c9fa; background: #f8faff; }
+        .refresh-button:active { transform: translateY(1px); }
+        .refresh-button:disabled { cursor: wait; opacity: .7; }
+        .refresh-icon { font-size: 16px; line-height: 1; }
+        .content { width: min(1440px, 100%); margin: 0 auto; padding: 32px 38px 42px; }
+        .hero {
+            position: relative; display: flex; align-items: center; justify-content: space-between; min-height: 178px;
+            overflow: hidden; padding: 30px 34px; border-radius: 16px; color: #fff;
+            background: linear-gradient(112deg, #183454 0%, #214c78 58%, #315d93 100%);
+            box-shadow: 0 14px 30px rgba(22, 54, 88, .13);
+        }
+        .hero::before, .hero::after { position: absolute; content: ""; pointer-events: none; border: 1px solid rgba(255,255,255,.085); border-radius: 50%; }
+        .hero::before { width: 330px; height: 330px; right: 11%; top: -195px; }
+        .hero::after { width: 430px; height: 430px; right: -7%; top: -195px; }
+        .hero-copy { position: relative; z-index: 1; max-width: 640px; }
+        .eyebrow { display: flex; align-items: center; gap: 8px; margin-bottom: 11px; color: #b9d4f0; font-size: 10px; font-weight: 760; letter-spacing: .14em; text-transform: uppercase; }
+        .eyebrow-mark { width: 18px; height: 1px; background: #89b6e6; }
+        .hero h1 { margin: 0; font-size: clamp(23px, 2.5vw, 31px); line-height: 1.2; font-weight: 690; letter-spacing: -.035em; }
+        .hero p { margin: 10px 0 0; color: #c4d5e7; font-size: 13px; line-height: 1.6; }
+        .hero-side { position: relative; z-index: 1; display: flex; align-items: center; gap: 14px; min-width: 208px; padding: 16px 18px; border: 1px solid rgba(255,255,255,.16); border-radius: 12px; background: rgba(255,255,255,.08); }
+        .hero-side-icon { display: grid; width: 36px; height: 36px; place-items: center; border-radius: 10px; color: #eaf2ff; background: rgba(255,255,255,.12); font-size: 18px; }
+        .hero-side-label { color: #b8cbdf; font-size: 10px; }
+        .hero-side-value { margin-top: 2px; font-size: 17px; font-weight: 700; }
+        .section-heading { display: flex; align-items: end; justify-content: space-between; gap: 14px; margin: 30px 0 14px; }
+        .section-heading h2 { margin: 0; color: var(--ink); font-size: 15px; font-weight: 720; letter-spacing: -.01em; }
+        .section-heading p { margin: 4px 0 0; color: var(--muted); font-size: 11px; }
+        .section-kicker { color: #8290a4; font-size: 10px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; }
+        .kpi-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 13px; }
+        .kpi {
+            min-height: 130px; padding: 17px 18px 16px; border: 1px solid #e9edf3; border-radius: 12px;
+            background: var(--surface); box-shadow: 0 3px 12px rgba(22, 40, 66, .025);
+            transition: transform .18s ease, box-shadow .18s ease;
+        }
+        .kpi:hover { transform: translateY(-2px); box-shadow: var(--shadow); }
+        .kpi-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 13px; }
+        .kpi-icon { display: grid; width: 30px; height: 30px; place-items: center; border-radius: 9px; font-size: 14px; font-weight: 700; }
+        .tone-blue .kpi-icon { color: #4778f5; background: #edf2ff; }
+        .tone-teal .kpi-icon { color: #218b7e; background: #e9f7f4; }
+        .tone-violet .kpi-icon { color: #7b65d3; background: #f1efff; }
+        .tone-amber .kpi-icon { color: #b67a22; background: #fff6e6; }
+        .tone-rose .kpi-icon { color: #bd5d73; background: #fff0f3; }
+        .tone-sky .kpi-icon { color: #3d86a9; background: #eaf6fb; }
+        .tone-green .kpi-icon { color: #2e8a5d; background: #ebf7ef; }
+        .kpi-tag { padding: 4px 7px; border-radius: 20px; color: #728096; background: #f5f7fa; font-size: 9px; font-weight: 680; }
+        .kpi-label { color: #68768a; font-size: 11px; font-weight: 580; }
+        .kpi-value { margin-top: 2px; color: #19283b; font-size: 27px; font-weight: 730; letter-spacing: -.045em; line-height: 1.2; font-variant-numeric: tabular-nums; }
+        .kpi-note { margin-top: 6px; color: #9aa4b2; font-size: 10px; }
+        .analytics-grid { display: grid; grid-template-columns: minmax(0, 1.08fr) minmax(0, .92fr); gap: 14px; }
+        .panel { min-width: 0; padding: 21px 22px 18px; border: 1px solid #e9edf3; border-radius: 12px; background: #fff; box-shadow: 0 3px 12px rgba(22, 40, 66, .025); }
+        .panel-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 19px; }
+        .panel-title { margin: 0; font-size: 13px; font-weight: 720; letter-spacing: -.01em; }
+        .panel-subtitle { margin: 5px 0 0; color: var(--muted); font-size: 10px; line-height: 1.5; }
+        .panel-badge { flex: none; padding: 5px 8px; border-radius: 6px; color: #566a86; background: #f1f4f8; font-size: 9px; font-weight: 680; }
+        .select {
+            max-width: 165px; min-height: 32px; padding: 0 25px 0 9px; border: 1px solid #e3e8ef; border-radius: 7px;
+            color: #44546a; background-color: #fff; font-size: 10px; cursor: pointer;
+        }
+        .chart { display: grid; gap: 14px; min-height: 188px; align-content: start; }
+        .chart-row { display: grid; gap: 7px; }
+        .chart-label-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 10px; }
+        .chart-label { overflow: hidden; color: #48586e; font-weight: 620; text-overflow: ellipsis; white-space: nowrap; }
+        .chart-value { flex: none; color: #68788f; font-size: 10px; font-weight: 680; font-variant-numeric: tabular-nums; }
+        .bar-track { height: 7px; overflow: hidden; border-radius: 8px; background: #edf0f5; }
+        .bar-fill { height: 100%; min-width: 2px; border-radius: inherit; background: linear-gradient(90deg, #5b83f6, #8ca7ff); transition: width .45s ease; }
+        .bar-fill.match { background: linear-gradient(90deg, #31a58e, #77c9b4); }
+        .chart-meta { display: flex; justify-content: space-between; color: #99a3b1; font-size: 9px; }
+        .empty, .panel-error { display: grid; min-height: 145px; place-items: center; padding: 20px; border: 1px dashed #dfe5ed; border-radius: 9px; color: #8591a2; font-size: 11px; text-align: center; }
+        .panel-error { color: #a54c55; background: #fff8f8; }
+        .table-panel { margin-top: 14px; padding: 0; overflow: hidden; }
+        .table-panel .panel-head { align-items: center; margin: 0; padding: 20px 22px 15px; }
+        .table-tools { display: flex; align-items: center; gap: 9px; }
+        .search-wrap { position: relative; }
+        .search-icon { position: absolute; top: 50%; left: 10px; color: #98a3b2; font-size: 13px; transform: translateY(-50%); pointer-events: none; }
+        .search-input { width: 205px; min-height: 33px; padding: 0 10px 0 30px; border: 1px solid #e3e8ef; border-radius: 7px; color: var(--ink); background: #fff; font-size: 10px; }
+        .search-input::placeholder { color: #a5afbb; }
+        .table-wrap { width: 100%; overflow-x: auto; }
+        table { width: 100%; border-collapse: collapse; text-align: left; white-space: nowrap; }
+        thead { background: #f8f9fb; }
+        th { padding: 10px 19px; border-top: 1px solid #edf0f4; border-bottom: 1px solid #edf0f4; color: #8490a1; font-size: 9px; font-weight: 730; letter-spacing: .09em; text-transform: uppercase; }
+        td { padding: 12px 19px; border-bottom: 1px solid #f0f2f5; color: #536176; font-size: 10px; }
+        tbody tr:last-child td { border-bottom: 0; }
+        tbody tr:hover { background: #fbfcfe; }
+        .person-cell { display: flex; align-items: center; gap: 10px; color: #29394e; font-weight: 640; }
+        .avatar { display: grid; flex: none; width: 29px; height: 29px; place-items: center; border-radius: 50%; color: #456cc9; background: #edf2ff; font-size: 9px; font-weight: 760; }
+        .secondary { display: block; margin-top: 3px; color: #98a2b0; font-size: 9px; font-weight: 450; }
+        .status { display: inline-flex; align-items: center; gap: 6px; padding: 4px 8px; border-radius: 20px; color: #58687d; background: #f1f3f6; font-size: 9px; font-weight: 680; }
+        .status::before { width: 5px; height: 5px; border-radius: 50%; background: currentColor; content: ""; }
+        .status-active, .status-validated, .status-accepted { color: #268366; background: #eaf7f1; }
+        .status-open, .status-suggested, .status-pending { color: #a96e1e; background: #fff5e6; }
+        .status-closed, .status-rejected, .status-inactive { color: #a4525a; background: #fff0f0; }
+        .score-cell { display: flex; align-items: center; gap: 9px; color: #35465c; font-weight: 680; }
+        .mini-track { width: 65px; height: 5px; overflow: hidden; border-radius: 6px; background: #edf0f5; }
+        .mini-fill { height: 100%; border-radius: inherit; background: #49ac95; }
+        .empty-row { padding: 28px 16px; color: #8995a5; text-align: center; }
+        .footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 22px 2px 0; color: #9aa4b1; font-size: 9px; }
+        .footer-brand { color: #738198; font-weight: 650; letter-spacing: .04em; }
+        .skeleton { position: relative; overflow: hidden; }
+        .skeleton::after { position: absolute; inset: 0; background: linear-gradient(100deg, transparent 15%, rgba(255,255,255,.72) 45%, transparent 75%); content: ""; transform: translateX(-100%); animation: shimmer 1.5s infinite; }
+        @keyframes shimmer { to { transform: translateX(100%); } }
+        @media (max-width: 1160px) {
+            .sidebar { width: 214px; }
+            .main { margin-left: 214px; }
+            .content { padding-right: 26px; padding-left: 26px; }
+            .topbar { padding-right: 26px; padding-left: 26px; }
+            .kpi-grid { grid-template-columns: repeat(4, minmax(0,1fr)); }
+        }
+        @media (max-width: 960px) {
+            .sidebar { width: 72px; align-items: center; padding-right: 10px; padding-left: 10px; }
+            .brand { padding-right: 0; padding-left: 0; }
+            .brand-copy, .nav-label, .nav-text, .workspace-card, .sidebar-foot { display: none; }
+            .nav { width: 100%; }
+            .nav a { justify-content: center; padding: 0; }
+            .nav-icon { font-size: 18px; }
+            .main { margin-left: 72px; }
+            .hero-side { min-width: 185px; }
+            .kpi-grid { grid-template-columns: repeat(2, minmax(0,1fr)); }
+        }
+        @media (max-width: 700px) {
+            .sidebar { position: sticky; inset: 0 0 auto; width: 100%; height: 58px; flex-direction: row; justify-content: space-between; padding: 0 12px; }
+            .brand { padding: 0; }
+            .brand-mark { width: 33px; height: 33px; border-radius: 10px; }
+            .brand-copy { display: block; }
+            .brand-name { font-size: 14px; }
+            .brand-caption { display: none; }
+            .nav-label, .side-spacer, .workspace-card, .sidebar-foot { display: none; }
+            .nav { display: flex; width: auto; gap: 2px; }
+            .nav a { width: 36px; min-height: 36px; border-radius: 8px; }
+            .nav a.active { box-shadow: inset 0 -2px #7d9cff; }
+            .nav-text { display: none; }
+            .nav-icon { font-size: 15px; }
+            .main { margin-left: 0; }
+            .topbar { position: static; min-height: 55px; padding: 0 16px; }
+            .updated { font-size: 0; }
+            .updated .live-dot { margin-right: 3px; }
+            .refresh-button { min-height: 34px; padding: 0 9px; font-size: 10px; }
+            .content { padding: 20px 15px 30px; }
+            .hero { min-height: 165px; padding: 23px 21px; }
+            .hero-side { display: none; }
+            .hero p { max-width: 320px; font-size: 11px; }
+            .section-heading { margin-top: 24px; }
+            .analytics-grid { grid-template-columns: 1fr; }
+            .panel { padding: 18px; }
+            .table-panel .panel-head { align-items: flex-start; flex-direction: column; padding: 17px 17px 13px; }
+            .table-tools { width: 100%; }
+            .search-wrap, .search-input { width: 100%; }
+            th { padding: 10px 13px; }
+            td { padding: 11px 13px; }
+            .footer { align-items: flex-start; flex-direction: column; }
+        }
+        @media (max-width: 390px) {
+            .content { padding-right: 11px; padding-left: 11px; }
+            .kpi-grid { gap: 9px; }
+            .kpi { min-height: 119px; padding: 13px; }
+            .kpi-value { font-size: 23px; }
+            .hero h1 { font-size: 22px; }
+            .top-actions { gap: 8px; }
+        }
+        @media (prefers-reduced-motion: reduce) {
+            *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+        }
+    </style>
+<link rel="stylesheet" href="/dashboard.css?v=20261103-employee-education-v1"></head>
+<body>
+<div class="app">
+    <div class="mobile-scrim" id="mobileScrim" hidden></div>
+    <aside class="sidebar" id="sidebar" aria-label="Main navigation">
+        <a class="brand" href="#overview" aria-label="STAFF overview">
+            <span class="brand-mark" aria-hidden="true">S</span>
+            <span class="brand-copy"><span class="brand-name">STAFF</span><span class="brand-caption">MARVELTECH</span></span>
+        </a>
+        <div class="nav-group">
+            <div class="nav-label">Workspace</div>
+            <nav class="nav" aria-label="Workspace">
+                <a href="#employee-home" data-view-link="employee-home"><span class="nav-icon" aria-hidden="true">◉</span><span class="nav-text">My dashboard</span></a>
+                <a href="#overview" data-view-link="overview"><span class="nav-icon" aria-hidden="true">⌂</span><span class="nav-text">Overview</span></a>
+                <a href="#people" data-view-link="people"><span class="nav-icon" aria-hidden="true">◎</span><span class="nav-text">People</span></a>
+                <a href="#skills" data-view-link="skills"><span class="nav-icon" aria-hidden="true">✳</span><span class="nav-text">Skills &amp; reviews</span></a>
+                <a href="#learning" data-view-link="learning"><span class="nav-icon" aria-hidden="true">✓</span><span class="nav-text">Learning</span></a>
+                <a href="#opportunities" data-view-link="opportunities"><span class="nav-icon" aria-hidden="true">↗</span><span class="nav-text">Opportunities</span></a>
+                <a href="#projects" data-view-link="projects"><span class="nav-icon" aria-hidden="true">▦</span><span class="nav-text">Projects</span></a>
+                <a href="#planning" data-view-link="planning"><span class="nav-icon" aria-hidden="true">⌁</span><span class="nav-text">Planning &amp; capacity</span></a>
+            </nav>
+        </div>
+        <div class="nav-group">
+            <div class="nav-label">Manage</div>
+            <nav class="nav" aria-label="Manage">
+                <a href="#organization" data-view-link="organization"><span class="nav-icon" aria-hidden="true">⊞</span><span class="nav-text">Organization &amp; taxonomy</span></a>
+                <a href="#insights" data-view-link="insights"><span class="nav-icon" aria-hidden="true">▤</span><span class="nav-text">Insights &amp; gaps</span></a>
+            </nav>
+        </div>
+        <div class="side-spacer"></div>
+        <div class="workspace-card">
+            <div class="workspace-label">CURRENT WORKSPACE</div>
+            <div class="workspace-row"><span class="workspace-dot"></span>MarvelTech workforce</div>
+        </div>
+        <div class="sidebar-foot">Skills · Talent · Allocation · Forecasting<br>One workspace for implemented STAFF workflows</div>
+    </aside>
+
+    <main class="main">
+        <header class="topbar">
+            <div class="top-actions">
+                <button class="btn btn-icon menu-button" id="menuButton" type="button" aria-label="Open navigation" aria-expanded="false" style="display:none">☰</button>
+                <div class="breadcrumb">STAFF <span aria-hidden="true">/</span> <strong id="breadcrumbTitle">Overview</strong></div>
+            </div>
+            <div class="top-actions">
+                <div class="updated" aria-live="polite"><span class="live-dot" id="connectionDot"></span><span id="updatedAt">Connecting to STAFF…</span></div>
+                <a class="btn" id="downloadReport" href="/api/dashboard/report.pdf" download hidden>Download report</a>
+                <button class="refresh-button" id="refreshButton" type="button"><span class="refresh-icon" aria-hidden="true">↻</span><span>Refresh</span></button>
+                <button class="btn btn-primary" id="primaryAction" type="button">Add employee</button>
+            </div>
+        </header>
+
+        <div class="content">
+            <section class="page-view" id="view-overview" data-view="overview">
+                <section class="hero" aria-labelledby="pageTitle">
+                    <div class="hero-copy">
+                        <div class="eyebrow"><span class="eyebrow-mark"></span>WORKFORCE INTELLIGENCE</div>
+                        <h1 id="pageTitle">People, skills and opportunity<br>in one clear view.</h1>
+                        <p>Explore your workforce, review capabilities and move talent toward the work that matters.</p>
+                    </div>
+                    <div class="hero-side"><div class="hero-side-icon" aria-hidden="true">◉</div><div><div class="hero-side-label">People in the workforce</div><div class="hero-side-value" id="heroWorkforce">—</div></div></div>
+                </section>
+                <div class="section-heading"><div><h2>Organization snapshot</h2><p>Live indicators across people, skills, mobility and planning</p></div><span class="section-kicker">Live metrics</span></div>
+                <div class="kpi-grid" id="kpis" aria-live="polite"><div class="kpi skeleton"><div class="kpi-label">Loading workforce data…</div></div><div class="kpi skeleton"></div><div class="kpi skeleton"></div><div class="kpi skeleton"></div></div>
+                <div class="section-heading"><div><h2>Workforce signals</h2><p>Skill coverage, opportunity fit and department capacity</p></div></div>
+                <div class="analytics-grid">
+                    <article class="panel"><div class="panel-head"><div><h3 class="panel-title">Most represented skills</h3><p class="panel-subtitle">Average proficiency and coverage among active employees</p></div><select class="select" id="overviewDepartment" aria-label="Filter skills by department"><option value="">All departments</option></select></div><div class="chart" id="overviewSkills"><div class="empty">Loading skill insights…</div></div><div class="chart-meta"><span>Proficiency scale</span><span>0–5</span></div></article>
+                    <article class="panel"><div class="panel-head"><div><h3 class="panel-title">Department capacity</h3><p class="panel-subtitle">Latest capacity snapshot by team</p></div><span class="panel-badge">CAPACITY</span></div><div class="chart" id="overviewCapacity"><div class="empty">Loading capacity…</div></div></article>
+                </div>
+                <div class="grid-two" style="margin-top:14px">
+                    <article class="data-card"><div class="data-card-head"><div><h3>Top opportunity matches</h3><p>Highest saved scores across open roles</p></div><a class="btn btn-small" href="#opportunities">Open matching</a></div><div class="data-card-body flush"><div class="data-table-wrap"><table class="data-table"><thead><tr><th>Opportunity</th><th>Employee</th><th>Fit</th><th>Gaps</th></tr></thead><tbody id="overviewMatches"><tr><td class="empty-cell" colspan="4">Loading matches…</td></tr></tbody></table></div></div></article>
+                    <article class="panel"><div class="panel-head"><div><h3 class="panel-title">Quick actions</h3><p class="panel-subtitle">Go directly to common workforce tasks</p></div></div><div class="action-group"><a class="btn" href="#people">Add or find a person</a><a class="btn" href="#skills">Review skill evidence</a><a class="btn" href="#learning">Manage assessments</a><a class="btn" href="#planning">Plan capacity</a></div><div class="notice" style="margin-top:14px">All live sections below use the existing authenticated REST APIs. Features that exist only as database tables are identified in Organization &amp; taxonomy.</div></article>
+                </div>
+            </section>
+
+            <section class="page-view" id="view-employee-home" data-view="employee-home" hidden>
+                <div class="view-heading employee-heading">
+                    <div><div class="eyebrow employee-eyebrow"><span class="eyebrow-mark"></span>EMPLOYEE SELF SERVICE</div><h1 id="employeeGreeting">My dashboard</h1><p>Keep your profile, skills, assessments and project commitments in view.</p></div>
+                    <div class="reviewer-box employee-preview" id="employeePreviewWrap" hidden><label for="employeePreview">Preview employee</label><select class="control" id="employeePreview" aria-label="Preview employee dashboard"></select></div>
+                </div>
+                <section class="employee-hero" aria-label="Employee profile">
+                    <div class="employee-identity"><div class="employee-avatar" id="employeeAvatar">—</div><div class="employee-identity-copy"><span class="employee-status" id="employeeStatus">Loading profile</span><h2 id="employeeName">Loading profile…</h2><p><span id="employeeJobTitle">—</span><span class="employee-divider">·</span><span id="employeeDepartment">—</span></p></div></div>
+                    <div class="employee-profile-meta"><div><span>REPORTS TO</span><strong id="employeeManager">—</strong></div><div><span>START DATE</span><strong id="employeeHireDate">—</strong></div><div><span>WORK EMAIL</span><strong id="employeeEmail">—</strong></div></div>
+                </section>
+                <div class="employee-metrics" id="employeeMetrics" aria-live="polite"><article class="mini-stat"><div class="mini-stat-label">My skills</div><div class="mini-stat-value">—</div></article><article class="mini-stat"><div class="mini-stat-label">Assessments to complete</div><div class="mini-stat-value">—</div></article><article class="mini-stat"><div class="mini-stat-label">Project commitments</div><div class="mini-stat-value">—</div></article><article class="mini-stat"><div class="mini-stat-label">Role skill focus</div><div class="mini-stat-value">—</div></article></div>
+                <div class="grid-three employee-panels">
+                    <article class="data-card"><div class="data-card-head"><div><h2>My skills</h2><p>Self-reported evidence and manager validation</p></div><button class="btn btn-small btn-primary" id="employeeAddSkill" data-action="employee-add-skill" hidden>＋ Add evidence</button></div><div class="data-card-body flush"><div class="data-table-wrap"><table class="data-table"><thead><tr><th>Skill</th><th>Proficiency</th><th>Review</th><th></th></tr></thead><tbody id="employeeSkillRows"><tr><td class="empty-cell" colspan="4">Loading your skills…</td></tr></tbody></table></div></div></article>
+                    <article class="data-card"><div class="data-card-head"><div><h2>My assessments</h2><p>Assigned assessments and completed results</p></div><span class="panel-badge" id="employeeAssessmentCount">—</span></div><div class="data-card-body flush"><div class="data-table-wrap"><table class="data-table"><thead><tr><th>Assessment</th><th>Status</th><th>Score</th><th></th></tr></thead><tbody id="employeeAssessmentRows"><tr><td class="empty-cell" colspan="4">Loading your assessments…</td></tr></tbody></table></div></div></article>
+                    <article class="data-card"><div class="data-card-head"><div><h2>My education</h2><p>Degrees and qualifications on your profile</p></div><button class="btn btn-small btn-primary" id="employeeAddEducation" data-action="employee-add-education" hidden>＋ Add education</button></div><div class="data-card-body"><div class="employee-education-list" id="employeeEducationRows"><div class="empty-state">Loading your education…</div></div></div></article>
+                </div>
+                <div class="grid-two employee-panels">
+                    <article class="data-card"><div class="data-card-head"><div><h2>My project commitments</h2><p>Current project assignments and planned allocation</p></div><span class="panel-badge" id="employeeProjectCount">—</span></div><div class="data-card-body flush"><div class="data-table-wrap"><table class="data-table"><thead><tr><th>Project</th><th>My role</th><th>Allocation</th><th>Dates</th></tr></thead><tbody id="employeeProjectRows"><tr><td class="empty-cell" colspan="4">Loading project commitments…</td></tr></tbody></table></div></div></article>
+                    <article class="data-card"><div class="data-card-head"><div><h2>Growth in my role</h2><p>Compare validated skills with the current role expectations</p></div><span class="panel-badge" id="employeeRoleFocusCount">ROLE FIT</span></div><div class="data-card-body"><div id="employeeRoleFocus"><div class="empty-state">Loading your role expectations…</div></div></div></article>
+                </div>
+            </section>
+
+            <section class="page-view" id="view-people" data-view="people" hidden>
+                <div class="view-heading"><div><h1>People</h1><p>Search the workforce, maintain employee records, review skill evidence, manage assignments and salary history.</p></div><div class="heading-actions"><button class="btn btn-primary" data-action="add-employee">＋ Add employee</button></div></div>
+                <div class="data-card">
+                    <div class="data-card-head"><div><h2>Employee directory</h2><p id="peopleSummary">Searchable, paginated employee records</p></div><span class="panel-badge">DIRECTORY</span></div>
+                    <div class="toolbar" style="padding:13px 15px 0;margin:0"><div class="toolbar-start"><input class="search-input" id="peopleSearch" type="search" placeholder="Search name or email" aria-label="Search employees"><select class="control" id="peopleDepartment" aria-label="Filter by department"><option value="">All departments</option></select><select class="control" id="peopleStatus" aria-label="Filter by status"><option value="">Any status</option><option>ACTIVE</option><option>INACTIVE</option><option>ON_LEAVE</option><option>TERMINATED</option></select></div></div>
+                    <div class="data-card-body flush"><div class="data-table-wrap"><table class="data-table"><thead><tr><th>Employee</th><th>Role</th><th>Department</th><th>Manager</th><th>Status</th><th>Actions</th></tr></thead><tbody id="peopleRows"><tr><td class="empty-cell" colspan="6">Loading people…</td></tr></tbody></table></div><div class="pager"><span id="peoplePagerLabel">—</span><div class="pager-actions"><button class="btn btn-small" data-action="people-prev">Previous</button><button class="btn btn-small" data-action="people-next">Next</button></div></div></div>
+                </div>
+            </section>
+
+            <section class="page-view" id="view-skills" data-view="skills" hidden>
+                <div class="view-heading"><div><h1>Skills &amp; reviews</h1><p>See workforce capability, inspect employee evidence and process pending manager reviews.</p></div><div class="reviewer-box"><label for="reviewerId">Reviewer employee ID</label><input class="control" id="reviewerId" type="number" min="1" value="1" aria-label="Reviewer employee ID"></div></div>
+                <div class="analytics-grid">
+                    <article class="panel"><div class="panel-head"><div><h3 class="panel-title">Skill coverage</h3><p class="panel-subtitle">Most represented skills with average proficiency</p></div><select class="select" id="skillsDepartment" aria-label="Filter skill summary by department"><option value="">All departments</option></select></div><div class="chart" id="skillsSummary"><div class="empty">Loading skill insights…</div></div><div class="chart-meta"><span>Proficiency</span><span>0–5</span></div></article>
+                    <article class="data-card"><div class="data-card-head"><div><h2>Pending skill reviews</h2><p>Validate or reject self-reported evidence</p></div><span class="panel-badge" id="pendingSkillCount">— PENDING</span></div><div class="data-card-body flush"><div class="data-table-wrap"><table class="data-table"><thead><tr><th>Employee</th><th>Skill</th><th>Level</th><th>Evidence</th><th>Actions</th></tr></thead><tbody id="pendingSkillRows"><tr><td class="empty-cell" colspan="5">Loading review queue…</td></tr></tbody></table></div></div></article>
+                </div>
+                <div class="notice notice-warning" style="margin-top:14px">Review actions require a reviewer employee ID because the current API does not link the signed-in demo user to an employee record. Confirm the ID before validating or rejecting evidence.</div>
+            </section>
+
+            <section class="page-view" id="view-learning" data-view="learning" hidden>
+                <div class="view-heading"><div><h1>Learning &amp; assessments</h1><p>Create question sets, assign them to employees, submit attempts and review completed scores.</p></div><div class="heading-actions"><div class="reviewer-box"><label for="reviewerIdLearning">Reviewer employee ID</label><input class="control" id="reviewerIdLearning" type="number" min="1" value="1" aria-label="Assessment reviewer employee ID"></div><button class="btn btn-primary" data-action="add-assessment">＋ Create assessment</button></div></div>
+                <div class="grid-two">
+                    <article class="data-card"><div class="data-card-head"><div><h2>Assessment library</h2><p>Published question sets available for assignment</p></div><span class="panel-badge" id="assessmentCount">— ASSESSMENTS</span></div><div class="data-card-body flush"><div class="data-table-wrap"><table class="data-table"><thead><tr><th>Assessment</th><th>Questions</th><th>Duration</th><th>Actions</th></tr></thead><tbody id="assessmentRows"><tr><td class="empty-cell" colspan="4">Loading assessments…</td></tr></tbody></table></div></div></article>
+                    <article class="data-card"><div class="data-card-head"><div><h2>Assignments &amp; review</h2><p>Track attempts and validate completed results</p></div></div><div class="data-card-body"><label class="field"><span class="field-label">Assessment</span><select class="field-control" id="assignmentAssessment"><option value="">Choose an assessment</option></select></label><div class="data-table-wrap" style="margin-top:12px"><table class="data-table"><thead><tr><th>Employee</th><th>Status</th><th>Score</th><th>Actions</th></tr></thead><tbody id="assignmentRows"><tr><td class="empty-cell" colspan="4">Select an assessment to review assignments.</td></tr></tbody></table></div></div></article>
+                </div>
+                <div class="notice" style="margin-top:14px">Attempts are scored automatically for correct multiple-choice options. Open-text responses are stored by the API but are not included in the automatic score.</div>
+            </section>
+
+            <section class="page-view" id="view-opportunities" data-view="opportunities" hidden>
+                <div class="view-heading"><div><h1>Opportunities</h1><p>Create internal roles, run deterministic skill matches, review gaps and update candidate status.</p></div><div class="heading-actions"><button class="btn btn-primary" data-action="add-opportunity">＋ Create opportunity</button></div></div>
+                <div class="grid-two">
+                    <article class="data-card"><div class="data-card-head"><div><h2>Internal opportunities</h2><p>Roles and skill requirements available for matching</p></div><span class="panel-badge" id="opportunityCount">— OPEN</span></div><div class="data-card-body flush"><div class="data-table-wrap"><table class="data-table"><thead><tr><th>Opportunity</th><th>Department</th><th>Requirements</th><th>Status</th><th>Actions</th></tr></thead><tbody id="opportunityRows"><tr><td class="empty-cell" colspan="5">Loading opportunities…</td></tr></tbody></table></div></div></article>
+                    <article class="data-card"><div class="data-card-head"><div><h2 id="matchPanelTitle">Candidate matches</h2><p id="matchPanelHint">Choose an opportunity to inspect saved matches or recalculate fit.</p></div><button class="btn btn-small" id="runMatching" type="button" data-action="run-opportunity-match" disabled>Run match</button></div><div class="data-card-body flush"><div class="data-table-wrap"><table class="data-table"><thead><tr><th>Employee</th><th>Department</th><th>Fit</th><th>Gaps</th><th>Decision</th></tr></thead><tbody id="opportunityMatchRows"><tr><td class="empty-cell" colspan="5">Select an opportunity.</td></tr></tbody></table></div></div></article>
+                </div>
+                <article class="data-card" style="margin-top:14px"><div class="data-card-head"><div><h2>Individual skill-gap analysis</h2><p>Compare an employee's evidence with a target job title's requirements</p></div></div><div class="data-card-body"><div class="toolbar" style="margin:0"><div class="toolbar-start"><select class="control" id="gapEmployee"><option value="">Choose employee</option></select><select class="control" id="gapJobTitle"><option value="">Choose target job title</option></select><button class="btn btn-primary" data-action="run-gap">Analyze gaps</button></div></div><div id="gapResult" style="margin-top:13px"><div class="empty-state">Choose a person and target role to calculate a skill-gap analysis.</div></div></div></article>
+            </section>
+
+            <section class="page-view" id="view-projects" data-view="projects" hidden>
+                <div class="view-heading"><div><h1>Projects &amp; teams</h1><p>Maintain delivery projects, map required capabilities and assign people with dated allocation percentages.</p></div><div class="heading-actions"><button class="btn btn-primary" data-action="add-project">＋ Create project</button></div></div>
+                <div class="grid-two projects-layout">
+                    <article class="data-card"><div class="data-card-head"><div><h2>Project portfolio</h2><p>Active and planned delivery work</p></div><span class="panel-badge" id="projectCount">— PROJECTS</span></div><div class="data-card-body flush"><div class="data-table-wrap"><table class="data-table project-table"><thead><tr><th>Project</th><th>Department</th><th>Dates</th><th>Team</th><th>Status</th><th>Actions</th></tr></thead><tbody id="projectRows"><tr><td class="empty-cell" colspan="6">Loading projects…</td></tr></tbody></table></div></div></article>
+                    <article class="data-card" id="projectDetailCard"><div class="data-card-head"><div><h2 id="projectDetailTitle">Project details</h2><p id="projectDetailHint">Select a project to manage its skills and team.</p></div><button class="btn btn-small" id="addProjectMember" type="button" disabled>＋ Add member</button></div><div class="data-card-body" id="projectDetailBody"><div class="empty-state">Select a project to view its requirements and assignments.</div></div></article>
+                </div>
+            </section>
+
+            <section class="page-view" id="view-planning" data-view="planning" hidden>
+                <div class="view-heading"><div><h1>Planning &amp; capacity</h1><p>Model future demand, create employee allocations and review department capacity snapshots.</p></div><div class="heading-actions"><button class="btn btn-primary" data-action="add-forecast">＋ Create forecast</button><button class="btn" data-action="add-allocation">＋ Allocation</button></div></div>
+                <div class="grid-two">
+                    <article class="data-card"><div class="data-card-head"><div><h2>Demand forecasts</h2><p>Planning horizons and required capability</p></div><span class="panel-badge" id="forecastCount">— FORECASTS</span></div><div class="data-card-body flush"><div class="data-table-wrap"><table class="data-table"><thead><tr><th>Scenario</th><th>Horizon</th><th>Department</th><th>Demand lines</th><th>Status</th><th>Actions</th></tr></thead><tbody id="forecastRows"><tr><td class="empty-cell" colspan="6">Loading forecasts…</td></tr></tbody></table></div></div></article>
+                    <article class="data-card"><div class="data-card-head"><div><h2>Department capacity</h2><p>Snapshot records for one planning date</p></div><div class="inline-controls"><input class="control" id="capacityDate" type="date" aria-label="Capacity date"><button class="btn btn-small" data-action="load-capacity">Load</button><button class="btn btn-small btn-primary" data-action="generate-capacity">Generate</button></div></div><div class="data-card-body flush"><div class="data-table-wrap"><table class="data-table"><thead><tr><th>Department</th><th>Headcount</th><th>Available hours</th><th>Allocated</th><th>Utilization</th></tr></thead><tbody id="capacityRows"><tr><td class="empty-cell" colspan="5">Choose a date and load capacity.</td></tr></tbody></table></div></div></article>
+                </div>
+                <article class="data-card" style="margin-top:14px"><div class="data-card-head"><div><h2>Employee allocations</h2><p>Planned or active commitments linked to a project or opportunity</p></div><button class="btn btn-small" data-action="add-allocation">＋ Add allocation</button></div><div class="data-card-body flush"><div class="data-table-wrap"><table class="data-table"><thead><tr><th>Employee</th><th>Assignment</th><th>Dates</th><th>Allocation</th><th>Status</th></tr></thead><tbody id="allocationRows"><tr><td class="empty-cell" colspan="5">Loading allocations…</td></tr></tbody></table></div></div></article>
+            </section>
+
+            <section class="page-view" id="view-organization" data-view="organization" hidden>
+                <div class="view-heading"><div><h1>Organization &amp; taxonomy</h1><p>Manage teams, job titles, capability categories, skills, proficiency levels and job skill requirements.</p></div></div>
+                <div class="grid-two">
+                    <article class="data-card"><div class="data-card-head"><div><h2>Departments</h2><p>Organization units and workforce counts</p></div><button class="btn btn-small btn-primary" data-action="add-department">＋ Department</button></div><div class="data-card-body flush"><div class="data-table-wrap"><table class="data-table"><thead><tr><th>Department</th><th>People</th><th>Actions</th></tr></thead><tbody id="departmentRows"><tr><td class="empty-cell" colspan="3">Loading departments…</td></tr></tbody></table></div></div></article>
+                    <article class="data-card"><div class="data-card-head"><div><h2>Job titles</h2><p>Roles used across employee profiles and demand</p></div><button class="btn btn-small btn-primary" data-action="add-job-title">＋ Job title</button></div><div class="data-card-body flush"><div class="data-table-wrap"><table class="data-table"><thead><tr><th>Title</th><th>Description</th><th>Actions</th></tr></thead><tbody id="jobTitleRows"><tr><td class="empty-cell" colspan="3">Loading job titles…</td></tr></tbody></table></div></div></article>
+                </div>
+                <div class="grid-two" style="margin-top:14px">
+                    <article class="data-card"><div class="data-card-head"><div><h2>Skill catalog</h2><p>Categories, skill definitions and active state</p></div><button class="btn btn-small btn-primary" data-action="add-skill">＋ Skill</button></div><div class="data-card-body flush"><div class="data-table-wrap"><table class="data-table"><thead><tr><th>Skill</th><th>Category</th><th>State</th><th>Actions</th></tr></thead><tbody id="skillRows"><tr><td class="empty-cell" colspan="4">Loading skills…</td></tr></tbody></table></div></div></article>
+                    <div class="stack">
+                        <article class="data-card"><div class="data-card-head"><div><h2>Categories &amp; proficiency levels</h2><p>Reference values used by skill evidence and requirements</p></div><div class="table-actions"><button class="btn btn-small" data-action="add-category">＋ Category</button><button class="btn btn-small" data-action="add-level">＋ Level</button></div></div><div class="data-card-body"><div id="categoryList" class="tag-list"></div><div style="height:10px"></div><div id="levelList" class="tag-list"></div></div></article>
+                        <article class="data-card"><div class="data-card-head"><div><h2>Job requirements</h2><p>Minimum skill levels attached to each job title</p></div></div><div class="data-card-body"><div class="toolbar" style="margin:0 0 10px"><div class="toolbar-start"><select class="control" id="requirementJobTitle"><option value="">All job titles</option></select><button class="btn btn-small btn-primary" data-action="add-requirement">＋ Requirement</button></div></div><div class="data-table-wrap"><table class="data-table"><thead><tr><th>Role</th><th>Skill</th><th>Required level</th><th>Actions</th></tr></thead><tbody id="requirementRows"><tr><td class="empty-cell" colspan="4">Loading requirements…</td></tr></tbody></table></div></div></article>
+                    </div>
+                </div>
+                <div class="notice notice-warning" style="margin-top:14px"><strong>Not exposed by the current API:</strong> company settings, user and role administration, certifications, training courses, development plans, feedback sessions and peer reviews. The database contains some of these models, but there are no dedicated controller routes to support real UI workflows yet.</div>
+            </section>
+
+            <section class="page-view" id="view-insights" data-view="insights" hidden>
+                <div class="view-heading"><div><h1>Insights &amp; skill gaps</h1><p>Explore employee skill evidence and compare current proficiency with job-title requirements.</p></div></div>
+                <article class="data-card">
+                    <div class="data-card-head"><div><h2>Skill matrix</h2><p>Paginated employee skill evidence by department, skill and review status</p></div><div class="toolbar-end"><select class="control" id="matrixDepartment"><option value="">All departments</option></select><select class="control" id="matrixSkill"><option value="">All skills</option></select><select class="control" id="matrixStatus"><option value="">Any review status</option><option>PENDING</option><option>VALIDATED</option><option>REJECTED</option></select><button class="btn btn-small" data-action="load-matrix">Apply</button></div></div>
+                    <div class="data-card-body flush"><div class="data-table-wrap"><table class="data-table"><thead><tr><th>Employee</th><th>Department</th><th>Category</th><th>Skill</th><th>Level</th><th>Evidence source</th><th>Status</th></tr></thead><tbody id="matrixRows"><tr><td class="empty-cell" colspan="7">Load the skill matrix to view evidence.</td></tr></tbody></table></div><div class="pager"><span id="matrixPagerLabel">—</span><div class="pager-actions"><button class="btn btn-small" data-action="matrix-prev">Previous</button><button class="btn btn-small" data-action="matrix-next">Next</button></div></div></div>
+                </article>
+                <article class="data-card" style="margin-top:14px">
+                    <div class="data-card-head"><div><h2>Role skill gaps</h2><p>Employees whose current evidence is below a job title's required level</p></div><div class="toolbar-end"><select class="control" id="gapsDepartment"><option value="">All departments</option></select><button class="btn btn-small" data-action="load-gaps">Apply</button></div></div>
+                    <div class="data-card-body flush"><div class="data-table-wrap"><table class="data-table"><thead><tr><th>Employee</th><th>Department</th><th>Target role</th><th>Skill</th><th>Current</th><th>Required</th><th>Gap</th></tr></thead><tbody id="gapsRows"><tr><td class="empty-cell" colspan="7">Load the role skill-gap analysis.</td></tr></tbody></table></div><div class="pager"><span id="gapsPagerLabel">—</span><div class="pager-actions"><button class="btn btn-small" data-action="gaps-prev">Previous</button><button class="btn btn-small" data-action="gaps-next">Next</button></div></div></div>
+                </article>
+            </section>
+
+            <footer class="footer"><span class="footer-brand">STAFF <span aria-hidden="true">·</span> MARVELTECH</span><span>Workforce management console <span aria-hidden="true">·</span> Live data from STAFF APIs</span></footer>
+        </div>
+    </main>
+</div>
+<dialog class="dialog" id="appDialog" aria-labelledby="dialogTitle">
+    <div class="dialog-inner">
+        <div class="dialog-header"><div><h2 id="dialogTitle">Update</h2><p id="dialogSubtitle"></p></div><button class="btn btn-icon" type="button" data-action="close-dialog" aria-label="Close dialog">×</button></div>
+        <form id="dialogForm"><div class="dialog-body" id="dialogBody"></div><div class="dialog-footer"><span class="dialog-error" id="dialogError" role="alert"></span><button class="btn" type="button" data-action="close-dialog">Cancel</button><button class="btn btn-primary" id="dialogSubmit" type="submit">Save changes</button></div></form>
+    </div>
+</dialog>
+<div class="toast-root" id="toastRoot" aria-live="polite" aria-atomic="false"></div>
+<div class="chat-widget" id="chatWidget">
+    <section class="chat-panel" id="chatPanel" aria-labelledby="chatTitle" hidden>
+        <header class="chat-header">
+            <div class="chat-heading">
+                <span class="chat-avatar" aria-hidden="true">S</span>
+                <div><h2 id="chatTitle">STAFF assistant</h2><p><span class="chat-live-dot"></span> Uses your STAFF account access</p></div>
+            </div>
+            <button class="btn btn-icon chat-close" id="chatClose" type="button" aria-label="Close assistant">×</button>
+        </header>
+        <div class="chat-messages" id="chatMessages" role="log" aria-live="polite" aria-relevant="additions">
+            <div class="chat-message chat-message-assistant"><div class="chat-bubble">Hi! Ask about people, skills, assessments, projects, opportunities, planning, reports, or how STAFF works. I use data your account can access.</div></div>
+        </div>
+        <div class="chat-prompts" id="chatPrompts" aria-label="Suggested questions"></div>
+        <form class="chat-composer" id="chatForm">
+            <input id="chatInput" type="text" maxlength="1000" autocomplete="off" placeholder="Ask about your STAFF workspace…" aria-label="Message STAFF assistant" required>
+            <button class="btn btn-primary chat-send" id="chatSend" type="submit" aria-label="Send message">↑</button>
+        </form>
+        <p class="chat-footnote">Answers respect the access of your STAFF account.</p>
+    </section>
+    <button class="chat-launcher" id="chatLauncher" type="button" aria-controls="chatPanel" aria-expanded="false" disabled>
+        <span class="chat-launcher-mark" aria-hidden="true">✦</span><span>Ask STAFF</span>
+    </button>
+</div>
+<script src="/dashboard.js?v=20261103-employee-education-v1" defer></script>
+</body>
+</html>
