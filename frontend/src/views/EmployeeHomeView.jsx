@@ -35,7 +35,7 @@ export default function EmployeeHomeView({ currentUser }) {
 
   useEffect(() => {
     loadLookups();
-  }, []);
+  }, [currentUser]);
 
   useEffect(() => {
     if (selectedEmpId) {
@@ -45,18 +45,31 @@ export default function EmployeeHomeView({ currentUser }) {
 
   const loadLookups = async () => {
     try {
-      const [empRes, sRes, lRes] = await Promise.all([
-        api("/api/employees?page=0&size=100&sort=lastName,asc"),
-        api("/api/skills"),
-        api("/api/skill-levels"),
+      const ownEmp = currentUser?.employee;
+      const ownId = ownEmp?.id ? Number(ownEmp.id) : null;
+
+      let list = [];
+      if (isManager) {
+        const empRes = await api("/api/employees?page=0&size=100&sort=lastName,asc").catch(() => null);
+        list = empRes?.content ? empRes.content : asList(empRes);
+        setAllEmployees(list);
+      } else if (ownEmp) {
+        list = [ownEmp];
+        setAllEmployees(list);
+      }
+
+      const [sRes, lRes] = await Promise.all([
+        api("/api/skills").catch(() => []),
+        api("/api/skill-levels").catch(() => []),
       ]);
-      const list = empRes?.content ? empRes.content : asList(empRes);
-      setAllEmployees(list);
+
       setCatalogSkills(asList(sRes));
       setCatalogLevels(asList(lRes));
 
-      // Default to first employee or own employee record
-      if (list.length > 0) {
+      // Set default selected employee: prefer own employee record or first employee in list
+      if (ownId) {
+        setSelectedEmpId(ownId);
+      } else if (list.length > 0) {
         setSelectedEmpId(list[0].id);
       }
     } catch (err) {
@@ -170,13 +183,13 @@ export default function EmployeeHomeView({ currentUser }) {
           </div>
           <div>
             <span className="status-pill status-active" style={{ marginBottom: "6px" }}>
-              {profile?.status || "ACTIVE"}
+              {profile?.employmentStatus || profile?.status || "ACTIVE"}
             </span>
             <h1 style={{ fontSize: "22px", fontWeight: "800", color: "var(--text-charcoal)" }}>
               {profile ? `${profile.firstName} ${profile.lastName}` : "Loading…"}
             </h1>
             <p className="secondary-text" style={{ fontSize: "13px" }}>
-              {profile?.jobTitleName || "Role Unassigned"} · {profile?.departmentName || "General Dept"}
+              {profile?.jobTitle || profile?.jobTitleName || "Role Unassigned"} · {profile?.departmentName || "General Dept"}
             </p>
           </div>
         </div>
@@ -262,17 +275,20 @@ export default function EmployeeHomeView({ currentUser }) {
                       </td>
                     </tr>
                   ) : (
-                    skills.map((s, idx) => (
-                      <tr key={idx}>
-                        <td><strong>{s.skillName}</strong></td>
-                        <td>{s.levelName || `L${s.proficiencyLevel}`}</td>
-                        <td>
-                          <span className={`status-pill status-${(s.reviewStatus || "pending").toLowerCase()}`}>
-                            {s.reviewStatus || "PENDING"}
-                          </span>
-                        </td>
-                      </tr>
-                    ))
+                    skills.map((s, idx) => {
+                      const stat = s.validationStatus || s.reviewStatus || "PENDING";
+                      return (
+                        <tr key={idx}>
+                          <td><strong>{s.skillName}</strong></td>
+                          <td>{s.levelName || `L${s.proficiencyLevel || s.scoreValue || 1}`}</td>
+                          <td>
+                            <span className={`status-pill status-${stat.toLowerCase()}`}>
+                              {stat}
+                            </span>
+                          </td>
+                        </tr>
+                      );
+                    })
                   )}
                 </tbody>
               </table>

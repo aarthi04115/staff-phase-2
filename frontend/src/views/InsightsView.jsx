@@ -173,20 +173,28 @@ export default function InsightsView({ currentUser }) {
                     </td>
                   </tr>
                 ) : (
-                  matrixRows.map((r, idx) => (
-                    <tr key={idx}>
-                      <td><strong>{r.employeeName || `Employee #${r.employeeId}`}</strong></td>
-                      <td>{r.departmentName || "—"}</td>
-                      <td>{r.categoryName || "General"}</td>
-                      <td>{r.skillName}</td>
-                      <td>{r.levelName || `L${r.proficiencyLevel}`}</td>
-                      <td>
-                        <span className={`status-pill status-${(r.reviewStatus || r.status || "pending").toLowerCase()}`}>
-                          {r.reviewStatus || r.status || "PENDING"}
-                        </span>
-                      </td>
-                    </tr>
-                  ))
+                  matrixRows.map((r, idx) => {
+                    const empName = r.employee_name || r.employeeName || `Employee #${r.employee_id || r.employeeId}`;
+                    const deptName = r.department_name || r.departmentName || "—";
+                    const catName = r.category_name || r.categoryName || "General";
+                    const skillName = r.skill_name || r.skillName;
+                    const levelName = r.proficiency_level || r.levelName || `Score ${r.proficiency_score ?? "—"}`;
+                    const statusVal = r.validation_status || r.validationStatus || r.reviewStatus || r.status || "PENDING";
+                    return (
+                      <tr key={idx}>
+                        <td><strong>{empName}</strong></td>
+                        <td>{deptName}</td>
+                        <td>{catName}</td>
+                        <td>{skillName}</td>
+                        <td>{levelName}</td>
+                        <td>
+                          <span className={`status-pill status-${statusVal.toLowerCase()}`}>
+                            {statusVal}
+                          </span>
+                        </td>
+                      </tr>
+                    );
+                  })
                 )}
               </tbody>
             </table>
@@ -273,20 +281,28 @@ export default function InsightsView({ currentUser }) {
                     </td>
                   </tr>
                 ) : (
-                  gapsRows.map((g, idx) => (
-                    <tr key={idx}>
-                      <td><strong>{g.employeeName || `Employee #${g.employeeId}`}</strong></td>
-                      <td>{g.departmentName || "—"}</td>
-                      <td>{g.jobTitle || g.targetRole || "Assigned Role"}</td>
-                      <td>{g.skillName}</td>
-                      <td>{g.currentLevelName || `L${g.currentLevel || 0}`}</td>
-                      <td>
-                        <strong style={{ color: "#c65858" }}>
-                          {g.requiredLevelName || `L${g.requiredLevel || 1}`}
-                        </strong>
-                      </td>
-                    </tr>
-                  ))
+                  gapsRows.map((g, idx) => {
+                    const empName = g.employee_name || g.employeeName || `Employee #${g.employee_id || g.employeeId}`;
+                    const deptName = g.department_name || g.departmentName || "—";
+                    const roleName = g.target_job_title || g.jobTitle || g.targetRole || "Assigned Role";
+                    const skillName = g.skill_name || g.skillName;
+                    const cur = g.current_score ?? g.currentLevel ?? 0;
+                    const req = g.required_level || g.required_score || g.requiredLevel || 1;
+                    return (
+                      <tr key={idx}>
+                        <td><strong>{empName}</strong></td>
+                        <td>{deptName}</td>
+                        <td>{roleName}</td>
+                        <td>{skillName}</td>
+                        <td>{cur}</td>
+                        <td>
+                          <strong style={{ color: "#c65858" }}>
+                            {req}
+                          </strong>
+                        </td>
+                      </tr>
+                    );
+                  })
                 )}
               </tbody>
             </table>

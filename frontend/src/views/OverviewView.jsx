@@ -58,7 +58,7 @@ export default function OverviewView({ onNavigate, onAddEmployee }) {
           <div>
             <div className="hero-badge-label">People in the workforce</div>
             <div className="hero-badge-val">
-              {summary?.activeEmployees ?? summary?.totalEmployees ?? "—"}
+              {summary?.employees ?? summary?.activeEmployees ?? "—"}
             </div>
           </div>
         </div>
@@ -78,7 +78,7 @@ export default function OverviewView({ onNavigate, onAddEmployee }) {
             <span className="kpi-label">Active workforce</span>
             <div className="kpi-icon-wrap">👥</div>
           </div>
-          <div className="kpi-value">{summary?.activeEmployees ?? "0"}</div>
+          <div className="kpi-value">{summary?.employees ?? summary?.activeEmployees ?? "0"}</div>
           <div className="kpi-note">Active employees registered</div>
         </div>
 
@@ -87,7 +87,7 @@ export default function OverviewView({ onNavigate, onAddEmployee }) {
             <span className="kpi-label">Skills catalog</span>
             <div className="kpi-icon-wrap highlight">✳</div>
           </div>
-          <div className="kpi-value">{summary?.skillsTracked ?? "0"}</div>
+          <div className="kpi-value">{summary?.skills ?? summary?.skillsTracked ?? "0"}</div>
           <div className="kpi-note">Tracked competency items</div>
         </div>
 
@@ -105,7 +105,7 @@ export default function OverviewView({ onNavigate, onAddEmployee }) {
             <span className="kpi-label">Pending reviews</span>
             <div className="kpi-icon-wrap highlight">📋</div>
           </div>
-          <div className="kpi-value">{summary?.pendingReviews ?? "0"}</div>
+          <div className="kpi-value">{summary?.pendingSkillValidations ?? summary?.pendingReviews ?? "0"}</div>
           <div className="kpi-note">Self-reported evidence to validate</div>
         </div>
       </div>
@@ -144,22 +144,27 @@ export default function OverviewView({ onNavigate, onAddEmployee }) {
               </div>
             ) : (
               <div className="chart-container">
-                {skills.slice(0, 5).map((s, idx) => (
-                  <div key={idx} className="chart-bar-row">
-                    <div className="chart-bar-labels">
-                      <span>{s.skillName || s.name}</span>
-                      <span>{s.employeeCount || s.count} people ({s.averageProficiency || 0}/5 avg)</span>
+                {skills.slice(0, 5).map((s, idx) => {
+                  const skillName = s.skill_name || s.skillName || s.name;
+                  const count = s.employee_count ?? s.employeeCount ?? s.count ?? 0;
+                  const avg = Number(s.average_proficiency ?? s.averageProficiency ?? 0);
+                  return (
+                    <div key={idx} className="chart-bar-row">
+                      <div className="chart-bar-labels">
+                        <span>{skillName}</span>
+                        <span>{count} people ({avg.toFixed(1)}/5 avg)</span>
+                      </div>
+                      <div className="chart-track">
+                        <div
+                          className="chart-fill"
+                          style={{
+                            width: `${Math.min(100, Math.max(4, (avg / 5) * 100))}%`,
+                          }}
+                        />
+                      </div>
                     </div>
-                    <div className="chart-track">
-                      <div
-                        className="chart-fill"
-                        style={{
-                          width: `${Math.min(100, ((s.averageProficiency || 1) / 5) * 100)}%`,
-                        }}
-                      />
-                    </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </div>
@@ -180,22 +185,27 @@ export default function OverviewView({ onNavigate, onAddEmployee }) {
               </div>
             ) : (
               <div className="chart-container">
-                {capacity.slice(0, 5).map((c, idx) => (
-                  <div key={idx} className="chart-bar-row">
-                    <div className="chart-bar-labels">
-                      <span>{c.departmentName}</span>
-                      <span>{c.utilizationPercent != null ? `${c.utilizationPercent}%` : "—"}</span>
+                {capacity.slice(0, 5).map((c, idx) => {
+                  const deptName = c.department_name || c.departmentName || "Department";
+                  const util = Number(c.avg_utilization_percent ?? c.utilizationPercent ?? 0);
+                  const headcount = c.headcount ?? 0;
+                  return (
+                    <div key={idx} className="chart-bar-row">
+                      <div className="chart-bar-labels">
+                        <span>{deptName} ({headcount} staff)</span>
+                        <span>{util.toFixed(1)}%</span>
+                      </div>
+                      <div className="chart-track">
+                        <div
+                          className="chart-fill match"
+                          style={{
+                            width: `${Math.min(100, Math.max(2, util))}%`,
+                          }}
+                        />
+                      </div>
                     </div>
-                    <div className="chart-track">
-                      <div
-                        className="chart-fill match"
-                        style={{
-                          width: `${Math.min(100, c.utilizationPercent || 0)}%`,
-                        }}
-                      />
-                    </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </div>
@@ -232,28 +242,34 @@ export default function OverviewView({ onNavigate, onAddEmployee }) {
                       </td>
                     </tr>
                   ) : (
-                    matches.slice(0, 5).map((m, idx) => (
-                      <tr key={idx}>
-                        <td><strong>{m.opportunityTitle || "Role"}</strong></td>
-                        <td>{m.employeeName || `ID #${m.employeeId}`}</td>
-                        <td>
-                          <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                            <div className="mini-track">
-                              <div
-                                className="mini-fill"
-                                style={{ width: `${Math.min(100, m.matchScore || 0)}%` }}
-                              />
+                    matches.slice(0, 5).map((m, idx) => {
+                      const oppTitle = m.opportunity_title || m.opportunityTitle || "Role";
+                      const empName = m.employee_name || m.employeeName || `ID #${m.employee_id || m.employeeId}`;
+                      const score = Math.round(Number(m.match_score ?? m.matchScore ?? 0));
+                      const stat = m.match_status || m.matchStatus || m.status || "SUGGESTED";
+                      return (
+                        <tr key={idx}>
+                          <td><strong>{oppTitle}</strong></td>
+                          <td>{empName}</td>
+                          <td>
+                            <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                              <div className="mini-track">
+                                <div
+                                  className="mini-fill"
+                                  style={{ width: `${Math.min(100, score)}%` }}
+                                />
+                              </div>
+                              <span>{score}%</span>
                             </div>
-                            <span>{m.matchScore}%</span>
-                          </div>
-                        </td>
-                        <td>
-                          <span className={`status-pill status-${(m.status || "open").toLowerCase()}`}>
-                            {m.status || "SUGGESTED"}
-                          </span>
-                        </td>
-                      </tr>
-                    ))
+                          </td>
+                          <td>
+                            <span className={`status-pill status-${stat.toLowerCase()}`}>
+                              {stat}
+                            </span>
+                          </td>
+                        </tr>
+                      );
+                    })
                   )}
                 </tbody>
               </table>

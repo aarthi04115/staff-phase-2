@@ -1,10 +1,31 @@
 /**
  * STAFF API Client
- * Wraps all backend endpoints with same-origin / configurable credentials and error handling
+ * Wraps all backend endpoints with Basic Auth credentials and robust error handling
  */
+
+let activeCredentials = localStorage.getItem("staff_auth_credentials") || "admin:admin";
+
+export function setApiCredentials(username, password) {
+  if (!username) {
+    activeCredentials = "";
+    localStorage.removeItem("staff_auth_credentials");
+  } else {
+    activeCredentials = `${username}:${password}`;
+    localStorage.setItem("staff_auth_credentials", activeCredentials);
+  }
+}
+
+export function getApiCredentials() {
+  return activeCredentials;
+}
 
 export async function api(path, options = {}) {
   const headers = { Accept: "application/json", ...(options.headers || {}) };
+
+  if (activeCredentials && !headers["Authorization"]) {
+    headers["Authorization"] = `Basic ${btoa(activeCredentials)}`;
+  }
+
   const init = {
     method: options.method || "GET",
     credentials: "include",
