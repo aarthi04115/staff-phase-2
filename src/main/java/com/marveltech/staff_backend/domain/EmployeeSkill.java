@@ -7,6 +7,7 @@ import lombok.Setter;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 
@@ -51,6 +52,15 @@ public class EmployeeSkill {
 
     @Column(name = "evidence_note")
     private String evidenceNote;
+
+    @Column(name = "skill_classification", nullable = false)
+    private String skillClassification = "UNCLASSIFIED";
+
+    @Column(name = "years_of_experience", precision = 4, scale = 1)
+    private BigDecimal yearsOfExperience;
+
+    @Column(name = "last_used_date")
+    private LocalDate lastUsedDate;
 
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)

@@ -24,13 +24,19 @@ public class DashboardReportController {
 
     @GetMapping(value = "/report.pdf", produces = MediaType.APPLICATION_PDF_VALUE)
     public ResponseEntity<byte[]> downloadWorkforceReport() {
-        byte[] report = reportService.createWorkforceReport();
-        String filename = "staff-workforce-report-" + LocalDate.now() + ".pdf";
-        return ResponseEntity.ok()
-                .contentType(MediaType.APPLICATION_PDF)
-                .header(HttpHeaders.CONTENT_DISPOSITION,
-                        ContentDisposition.attachment().filename(filename).build().toString())
-                .cacheControl(CacheControl.noStore())
-                .body(report);
+        try {
+            byte[] report = reportService.createWorkforceReport();
+            String filename = "staff-workforce-report-" + LocalDate.now() + ".pdf";
+            return ResponseEntity.ok()
+                    .contentType(MediaType.APPLICATION_PDF)
+                    .header(HttpHeaders.CONTENT_DISPOSITION,
+                            ContentDisposition.attachment().filename(filename).build().toString())
+                    .cacheControl(CacheControl.noStore())
+                    .body(report);
+        } catch (Exception ex) {
+            org.slf4j.LoggerFactory.getLogger(DashboardReportController.class)
+                    .error("Failed to generate PDF report", ex);
+            throw ex;
+        }
     }
 }

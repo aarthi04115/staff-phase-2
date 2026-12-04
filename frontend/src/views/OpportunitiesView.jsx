@@ -75,6 +75,25 @@ export default function OpportunitiesView({ currentUser }) {
     }
   };
 
+  // State for AI Rationale Modal
+  const [selectedRationale, setSelectedRationale] = useState(null);
+  const [isRationaleOpen, setIsRationaleOpen] = useState(false);
+  const [loadingRationale, setLoadingRationale] = useState(false);
+
+  const handleViewAiRationale = async (employeeId) => {
+    if (!selectedOppId || !employeeId) return;
+    setLoadingRationale(true);
+    setIsRationaleOpen(true);
+    try {
+      const data = await api(`/api/v1/ai/opportunities/${selectedOppId}/candidates/${employeeId}/rationale`);
+      setSelectedRationale(data);
+    } catch (err) {
+      showToast(err.message, "error");
+    } finally {
+      setLoadingRationale(false);
+    }
+  };
+
   const selectOpportunity = async (id) => {
     setSelectedOppId(String(id));
     try {
@@ -350,6 +369,7 @@ export default function OpportunitiesView({ currentUser }) {
                     <th>Department</th>
                     <th>Fit</th>
                     <th>Gaps</th>
+                    <th>AI Insights</th>
                     <th>Decision</th>
                   </tr>
                 </thead>
@@ -378,6 +398,16 @@ export default function OpportunitiesView({ currentUser }) {
                           {Math.round(Number(m.match_score ?? m.matchScore ?? 0))}%
                         </td>
                         <td>{numberFormat.format(Number(m.gaps_count ?? m.gapsCount ?? 0))}</td>
+                        <td>
+                          <button
+                            className="btn btn-small"
+                            type="button"
+                            style={{ background: "#ede9fe", color: "#6d28d9", border: "1px solid #ddd6fe", fontWeight: "600", fontSize: "11px", cursor: "pointer" }}
+                            onClick={() => handleViewAiRationale(m.employee_id || m.employeeId)}
+                          >
+                            AI Rationale
+                          </button>
+                        </td>
                         <td className="table-actions">
                           <button
                             className="btn btn-small btn-primary"
@@ -657,6 +687,60 @@ export default function OpportunitiesView({ currentUser }) {
             </div>
           ))}
         </div>
+      </Modal>
+
+      {/* AI Explainability Rationale Modal */}
+      <Modal
+        isOpen={isRationaleOpen}
+        title="AI Candidate Match Rationale"
+        subtitle={selectedRationale ? `${selectedRationale.candidateName} for ${selectedRationale.opportunityTitle}` : "Loading AI intelligence…"}
+        onClose={() => setIsRationaleOpen(false)}
+      >
+        {loadingRationale ? (
+          <div style={{ textAlign: "center", padding: "30px", color: "#6b7280" }}>
+            Analyzing candidate competency profile against opportunity benchmarks…
+          </div>
+        ) : selectedRationale ? (
+          <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "12px 16px", background: "#f8fafc", borderRadius: "8px", border: "1px solid #e2e8f0" }}>
+              <div>
+                <span style={{ fontSize: "11px", fontWeight: "700", color: "#64748b", textTransform: "uppercase" }}>Suitability Verdict</span>
+                <div style={{ fontSize: "15px", fontWeight: "800", color: selectedRationale.fitScore >= 75 ? "#16a34a" : selectedRationale.fitScore >= 50 ? "#d97706" : "#dc2626" }}>
+                  {selectedRationale.verdict} ({Math.round(selectedRationale.fitScore)}% Fit)
+                </div>
+              </div>
+              <div style={{ textAlign: "right" }}>
+                <span style={{ fontSize: "11px", fontWeight: "700", color: "#64748b", textTransform: "uppercase" }}>Bench Availability</span>
+                <div style={{ fontSize: "15px", fontWeight: "800", color: "#0f172a" }}>
+                  {selectedRationale.availabilityPercent}% Free
+                </div>
+              </div>
+            </div>
+
+            <div style={{ padding: "12px 16px", background: "#fdf4ff", borderLeft: "4px solid #c084fc", borderRadius: "4px" }}>
+              <div style={{ fontSize: "12px", fontWeight: "700", color: "#7e22ce", marginBottom: "4px" }}>AI Executive Rationale</div>
+              <div style={{ fontSize: "13px", color: "#374151", lineHeight: "1.5" }}>{selectedRationale.narrative}</div>
+            </div>
+
+            <div>
+              <div style={{ fontSize: "13px", fontWeight: "700", color: "#0f172a", marginBottom: "8px" }}>Competency Compliance Breakdown</div>
+              <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
+                {selectedRationale.matchedSkills?.map((s, idx) => (
+                  <div key={idx} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "8px 12px", background: "#f0fdf4", border: "1px solid #bbf7d0", borderRadius: "6px" }}>
+                    <span style={{ fontSize: "13px", fontWeight: "600", color: "#166534" }}>✓ {s.skillName}</span>
+                    <span style={{ fontSize: "12px", color: "#15803d" }}>L{s.candidateLevel} / L{s.requiredLevel} Required</span>
+                  </div>
+                ))}
+                {selectedRationale.unresolvedGaps?.map((s, idx) => (
+                  <div key={idx} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "8px 12px", background: "#fef2f2", border: "1px solid #fecaca", borderRadius: "6px" }}>
+                    <span style={{ fontSize: "13px", fontWeight: "600", color: "#991b1b" }}>✗ {s.skillName} ({s.status})</span>
+                    <span style={{ fontSize: "12px", color: "#b91c1c" }}>L{s.candidateLevel} (Deficit: {s.gap})</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        ) : null}
       </Modal>
     </div>
   );

@@ -25,6 +25,13 @@ public class SkillCategory {
 
     private String description;
 
+    @Column(name = "category_level", nullable = false)
+    private String categoryLevel = "DOMAIN";
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "parent_category_id")
+    private SkillCategory parentCategory;
+
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;

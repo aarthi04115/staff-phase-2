@@ -42,15 +42,24 @@ public class DashboardService {
     }
 
     public Map<String, Object> summary() {
+        Map<String, Object> row = jdbcTemplate.queryForMap("""
+                SELECT
+                    (SELECT COUNT(*) FROM employees) AS employees,
+                    (SELECT COUNT(*) FROM departments) AS departments,
+                    (SELECT COUNT(*) FROM skills) AS skills,
+                    (SELECT COUNT(*) FROM opportunities WHERE status = 'OPEN') AS open_opportunities,
+                    (SELECT COUNT(*) FROM employee_skills WHERE validation_status = 'PENDING') AS pending_skill_validations,
+                    (SELECT COUNT(*) FROM employee_assessments WHERE validation_status = 'PENDING') AS pending_assessment_validations,
+                    (SELECT COUNT(*) FROM demand_forecasts) AS forecasts
+                """);
         Map<String, Object> summary = new LinkedHashMap<>();
-        summary.put("employees", employeeRepository.count());
-        summary.put("departments", departmentRepository.count());
-        summary.put("skills", skillRepository.count());
-        summary.put("openOpportunities", opportunityRepository.countByStatus("OPEN"));
-        summary.put("pendingSkillValidations", employeeSkillRepository.countByValidationStatus("PENDING"));
-        summary.put("pendingAssessmentValidations",
-                employeeAssessmentRepository.countByValidationStatus("PENDING"));
-        summary.put("forecasts", forecastRepository.count());
+        summary.put("employees", row.get("employees"));
+        summary.put("departments", row.get("departments"));
+        summary.put("skills", row.get("skills"));
+        summary.put("openOpportunities", row.get("open_opportunities"));
+        summary.put("pendingSkillValidations", row.get("pending_skill_validations"));
+        summary.put("pendingAssessmentValidations", row.get("pending_assessment_validations"));
+        summary.put("forecasts", row.get("forecasts"));
         return summary;
     }
 

@@ -19,7 +19,21 @@ export function getApiCredentials() {
   return activeCredentials;
 }
 
+const LOOKUP_CACHE_TTL_MS = 30_000;
+const LOOKUP_PATHS = new Set(["/api/departments", "/api/job-titles", "/api/skills"]);
+const lookupCache = new Map();
+
 export async function api(path, options = {}) {
+  const method = (options.method || "GET").toUpperCase();
+  if (method !== "GET") {
+    lookupCache.clear();
+  } else if (LOOKUP_PATHS.has(path)) {
+    const cached = lookupCache.get(path);
+    if (cached && Date.now() < cached.expiresAt) {
+      return cached.data;
+    }
+  }
+
   const headers = { Accept: "application/json", ...(options.headers || {}) };
 
   if (activeCredentials && !headers["Authorization"]) {

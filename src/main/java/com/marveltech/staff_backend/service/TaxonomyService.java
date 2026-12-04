@@ -35,8 +35,7 @@ public class TaxonomyService {
     @Transactional(readOnly = true)
     public List<TaxonomyDtos.CategoryResponse> categories() {
         return categoryRepository.findAllByOrderByNameAsc().stream()
-                .map(category -> new TaxonomyDtos.CategoryResponse(
-                        category.getId(), category.getName(), category.getDescription()))
+                .map(this::toCategory)
                 .toList();
     }
 
@@ -47,6 +46,7 @@ public class TaxonomyService {
         SkillCategory category = new SkillCategory();
         category.setName(request.name().trim());
         category.setDescription(request.description());
+        applyHierarchy(category, request.categoryLevel(), request.parentCategoryId());
         return toCategory(categoryRepository.save(category));
     }
 
@@ -55,7 +55,36 @@ public class TaxonomyService {
                 .orElseThrow(() -> ResourceNotFoundException.of("SkillCategory", id));
         category.setName(request.name().trim());
         category.setDescription(request.description());
+        applyHierarchy(category, request.categoryLevel(), request.parentCategoryId());
         return toCategory(categoryRepository.save(category));
+    }
+
+    private void applyHierarchy(SkillCategory category, String rawLevel, Long parentId) {
+        String level = (rawLevel == null || rawLevel.isBlank()) ? "DOMAIN" : rawLevel.trim().toUpperCase();
+        if (!"DOMAIN".equals(level) && !"TECHNOLOGY".equals(level)) {
+            throw new BusinessRuleException("categoryLevel must be DOMAIN or TECHNOLOGY");
+        }
+        if ("DOMAIN".equals(level)) {
+            if (parentId != null) {
+                throw new BusinessRuleException("DOMAIN categories cannot have a parent category");
+            }
+            category.setCategoryLevel("DOMAIN");
+            category.setParentCategory(null);
+            return;
+        }
+        if (parentId == null) {
+            throw new BusinessRuleException("TECHNOLOGY categories must specify a DOMAIN parentCategoryId");
+        }
+        if (category.getId() != null && category.getId().equals(parentId)) {
+            throw new BusinessRuleException("A category cannot be its own parent");
+        }
+        SkillCategory parent = categoryRepository.findById(parentId)
+                .orElseThrow(() -> ResourceNotFoundException.of("SkillCategory", parentId));
+        if (!"DOMAIN".equalsIgnoreCase(parent.getCategoryLevel())) {
+            throw new BusinessRuleException("Parent category for a TECHNOLOGY must be a DOMAIN");
+        }
+        category.setCategoryLevel("TECHNOLOGY");
+        category.setParentCategory(parent);
     }
 
     public void deleteCategory(Long id) {
@@ -184,7 +213,15 @@ public class TaxonomyService {
     }
 
     private TaxonomyDtos.CategoryResponse toCategory(SkillCategory category) {
-        return new TaxonomyDtos.CategoryResponse(category.getId(), category.getName(), category.getDescription());
+        SkillCategory parent = category.getParentCategory();
+        return new TaxonomyDtos.CategoryResponse(
+                category.getId(),
+                category.getName(),
+                category.getDescription(),
+                category.getCategoryLevel(),
+                parent != null ? parent.getId() : null,
+                parent != null ? parent.getName() : null
+        );
     }
 
     private TaxonomyDtos.SkillResponse toSkill(Skill skill) {

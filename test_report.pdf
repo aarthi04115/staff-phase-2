@@ -1,0 +1,138 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [6 0 R] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+4 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>
+endobj
+5 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Courier >>
+endobj
+6 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R >> >> /Contents 7 0 R >>
+endobj
+7 0 obj
+<< /Length 2479 >>
+stream
+BT
+/F2 18 Tf
+1 0 0 1 46 792 Tm
+(STAFF Workforce Report) Tj
+/F1 9 Tf
+1 0 0 1 46 765 Tm
+(MarvelTech | Generated 26 Nov 2026) Tj
+/F2 12 Tf
+1 0 0 1 46 747 Tm
+(CURRENT WORKFORCE SNAPSHOT) Tj
+/F1 9 Tf
+1 0 0 1 46 725 Tm
+(Employees: 5) Tj
+/F1 9 Tf
+1 0 0 1 46 711 Tm
+(Departments: 5) Tj
+/F1 9 Tf
+1 0 0 1 46 697 Tm
+(Skills in taxonomy: 40) Tj
+/F1 9 Tf
+1 0 0 1 46 683 Tm
+(Open opportunities: 3) Tj
+/F1 9 Tf
+1 0 0 1 46 669 Tm
+(Pending skill validations: 14) Tj
+/F1 9 Tf
+1 0 0 1 46 655 Tm
+(Pending assessment validations: 1) Tj
+/F1 9 Tf
+1 0 0 1 46 641 Tm
+(Demand forecasts: 1) Tj
+/F2 12 Tf
+1 0 0 1 46 627 Tm
+(DEPARTMENT HEADCOUNT) Tj
+/F3 8 Tf
+1 0 0 1 46 605 Tm
+(Department                                Employees       Active) Tj
+/F3 8 Tf
+1 0 0 1 46 591 Tm
+(----------------------------------------------------------------) Tj
+/F3 8 Tf
+1 0 0 1 46 577 Tm
+(Engineering                                       2            2) Tj
+/F3 8 Tf
+1 0 0 1 46 563 Tm
+(Data & Analytics                                  1            1) Tj
+/F3 8 Tf
+1 0 0 1 46 549 Tm
+(Delivery                                          1            1) Tj
+/F3 8 Tf
+1 0 0 1 46 535 Tm
+(Cloud Operations                                  1            0) Tj
+/F3 8 Tf
+1 0 0 1 46 521 Tm
+(People                                            0            0) Tj
+/F1 9 Tf
+1 0 0 1 46 507 Tm
+(Unassigned / not mapped includes employees without a department assignment.) Tj
+/F2 12 Tf
+1 0 0 1 46 489 Tm
+(TOP SKILL COVERAGE) Tj
+/F3 8 Tf
+1 0 0 1 46 467 Tm
+(Skill | Employees with evidence | Average level | Active workforce coverage) Tj
+/F3 8 Tf
+1 0 0 1 46 453 Tm
+(SQL | 3 people | 3.0 average | 75% coverage) Tj
+/F3 8 Tf
+1 0 0 1 46 439 Tm
+(Java | 2 people | 3.5 average | 50% coverage) Tj
+/F3 8 Tf
+1 0 0 1 46 425 Tm
+(Spring Boot | 2 people | 2.5 average | 50% coverage) Tj
+/F3 8 Tf
+1 0 0 1 46 411 Tm
+(Agile | 1 people | 4.0 average | 25% coverage) Tj
+/F3 8 Tf
+1 0 0 1 46 397 Tm
+(AWS | 1 people | 2.0 average | 25% coverage) Tj
+/F3 8 Tf
+1 0 0 1 46 383 Tm
+(Communication | 1 people | 3.0 average | 25% coverage) Tj
+/F3 8 Tf
+1 0 0 1 46 369 Tm
+(Git | 1 people | 3.0 average | 25% coverage) Tj
+/F3 8 Tf
+1 0 0 1 46 355 Tm
+(Jira | 1 people | 3.0 average | 25% coverage) Tj
+/F1 9 Tf
+1 0 0 1 46 341 Tm
+(Source: current STAFF database records at generation time.) Tj
+/F1 9 Tf
+1 0 0 1 46 323 Tm
+(This report summarizes workforce, skill evidence, and opportunity planning indicators.) Tj
+/F1 8 Tf
+1 0 0 1 46 24 Tm
+(STAFF Workforce Report | Page 1 of 1) Tj
+ET
+
+endstream
+endobj
+xref
+0 8
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000115 00000 n 
+0000000185 00000 n 
+0000000260 00000 n 
+0000000328 00000 n 
+0000000474 00000 n 
+trailer
+<< /Size 8 /Root 1 0 R >>
+startxref
+3005
+%%EOF

@@ -11,11 +11,20 @@ public final class TaxonomyDtos {
 
     public record CategoryRequest(
             @NotBlank @Size(max = 100) String name,
-            @Size(max = 1000) String description
+            @Size(max = 1000) String description,
+            String categoryLevel,
+            Long parentCategoryId
     ) {
     }
 
-    public record CategoryResponse(Long id, String name, String description) {
+    public record CategoryResponse(
+            Long id,
+            String name,
+            String description,
+            String categoryLevel,
+            Long parentCategoryId,
+            String parentCategoryName
+    ) {
     }
 
     public record SkillRequest(

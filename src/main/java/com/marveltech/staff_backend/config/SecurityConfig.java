@@ -73,6 +73,7 @@ public class SecurityConfig {
                         .requestMatchers("/api/forecasts", "/api/forecasts/**").hasAnyRole("ADMIN", "MANAGER")
                         .requestMatchers(HttpMethod.GET, "/api/dashboard/view").hasAnyRole("ADMIN", "MANAGER", "EMPLOYEE")
                         .requestMatchers("/api/dashboard/**").hasAnyRole("ADMIN", "MANAGER")
+                        .requestMatchers("/api/v1/ai/**").hasAnyRole("ADMIN", "MANAGER", "EMPLOYEE")
                         .anyRequest().authenticated()
                 )
                 .httpBasic(httpBasic -> {});
